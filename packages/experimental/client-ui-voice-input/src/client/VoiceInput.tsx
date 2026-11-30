@@ -1,5 +1,6 @@
-/** Click-to-record toolbar activity; transcripts remain in the original Session draft. */
+/** Voice capture toolbar activity; transcripts remain in the original Session draft. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ShortcutHoldSession } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranscriptionRequest } from '@deepseek-ai/dsh-experimental-api-speech-to-text/types'
@@ -29,8 +30,18 @@ export interface VoiceInputActions {
   configure: (patch: SpeechSelectionPatch) => Promise<void>
 }
 
+/** One composer eligible to own a foreground shortcut. */
+export interface VoiceHoldTarget {
+  /** @returns the rendered voice control while the composer can start a hold. */
+  anchor(): HTMLSpanElement | null
+  /** @returns the recording owned by the hold, if capture started. */
+  start(): ShortcutHoldSession | undefined
+}
+
 /** Entry-injected Host readiness and microphone operations. */
 export interface VoiceInputInjected extends VoiceInputActions {
+  /** @param target - one rendered composer. @returns its registration disposer. */
+  bindHold(target: VoiceHoldTarget): () => void
   hooks: {
     speechReadiness: HostObservable<SpeechReadiness>
     microphoneDevice: HostObservable<MicrophoneDevice>
@@ -63,7 +74,7 @@ async function disposeRecording(capture: Recording): Promise<void> {
 
 /** Render a compact microphone or an expanded capture, transcription, or retry row. */
 export function VoiceInput({ sessionId, inputActions, locked, onActiveChange,
-  createRecording, transcribe, openSettings, useSpeechReadiness, usePluginNavigation, t }: VoiceInputProps) {
+  createRecording, transcribe, openSettings, bindHold, useSpeechReadiness, usePluginNavigation, t }: VoiceInputProps) {
   const readiness = useSpeechReadiness(value => value), catalog = readiness.catalog
   const navigable = usePluginNavigation(present => present)
   const provider = catalog?.providers.find(item => item.id === catalog.selection.providerId)
@@ -126,14 +137,7 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange,
       if (run === generation.current) feedback(failureText(failure, t))
     } finally { if (run === generation.current) current.current = undefined }
   }
-  const start = async (): Promise<void> => {
-    if (!catalog || !usable || locked || current.current) return
-    const run = ++generation.current
-    const active: ActiveRecording = { capture: createRecording(), abort: new AbortController(),
-      span: inputActions.captureInsertion(), selection: catalog.selection,
-      maxDurationSeconds: catalog.maxDurationSeconds, maxAudioBytes: catalog.maxAudioBytes, phase: 'requesting' }
-    current.current = active
-    setMessage(''); setPending(''); setPhase('requesting')
+  const beginCapture = async (active: ActiveRecording, run: number): Promise<void> => {
     try {
       await active.capture.start((failure) => {
         if (run !== generation.current || current.current !== active || active.phase === 'transcribing') return
@@ -150,9 +154,41 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange,
       if (run === generation.current) { current.current = undefined; feedback(failureText(failure, t)) }
     }
   }
+  const start = (): ActiveRecording | undefined => {
+    if (!catalog || !usable || locked || current.current) return undefined
+    const run = ++generation.current
+    const active: ActiveRecording = { capture: createRecording(), abort: new AbortController(),
+      span: inputActions.captureInsertion(), selection: catalog.selection,
+      maxDurationSeconds: catalog.maxDurationSeconds, maxAudioBytes: catalog.maxAudioBytes, phase: 'requesting' }
+    current.current = active
+    setMessage(''); setPending(''); setPhase('requesting')
+    void beginCapture(active, run)
+    return active
+  }
+  const startHold = (): ShortcutHoldSession | undefined => {
+    const active = start()
+    if (active === undefined) return undefined
+    return {
+      release() {
+        if (current.current !== active) return
+        if (active.phase === 'requesting') cancel()
+        else void finish()
+      },
+      cancel() {
+        if (current.current === active && active.phase !== 'transcribing') cancel()
+      },
+    }
+  }
+  const anchor = useRef<HTMLSpanElement>(null)
+  const hold = useRef(startHold)
+  useLayoutEffect(() => { hold.current = startHold })
+  useLayoutEffect(() => bindHold({
+    anchor: () => locked ? null : anchor.current,
+    start: () => hold.current(),
+  }), [bindHold, locked, sessionId])
   if (!expanded) return <>
     <Tooltip label={t('dictate')} disabled={!usable} side="top" portal>
-      <span className={css.triggerAnchor}><Button className={css.trigger} size="sm" disabled={locked}
+      <span ref={anchor} className={css.triggerAnchor}><Button className={css.trigger} size="sm" disabled={locked}
         aria-label={t(usable ? 'start' : 'setupPrompt.trigger')} aria-haspopup={usable ? undefined : 'dialog'}
         onMouseDown={(event) => { event.preventDefault() }}
         onClick={() => { if (usable) void start(); else setSetupOpen(true) }}><IconMicrophoneOutlineRegular size={18} /></Button></span>

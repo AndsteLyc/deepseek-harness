@@ -5,21 +5,25 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { stringifyEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { composeEntries, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
+import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import type { SpeechInput, SpeechPreparationState, SpeechProviderId } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import type {} from '@deepseek-ai/dsh-experimental-speech-to-text'
 import {
   captureStableAria, compareOrRefreshGolden, fixtureUserPrompts, launchWebScaffold, webSnapshotMode, watchConsole,
   type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, openSettings } from './support.ts'
 
-const fixture = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v3.jsonl', import.meta.url))
+const fixture = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v4.jsonl', import.meta.url))
+const standardPatch = fileURLToPath(new URL('../../../packages/bundle/web-app/presets/standard.patch.yml', import.meta.url))
 const expected = fileURLToPath(new URL('../../../snapshots/web/voice-input/ui.expected.md', import.meta.url))
 const interruptedExpected = fileURLToPath(new URL('../../../snapshots/web/voice-input/interrupted.expected.md', import.meta.url))
 const recordingExpected = fileURLToPath(new URL('../../../snapshots/web/voice-input/recording.expected.md', import.meta.url))
 const bundle = fileURLToPath(new URL('../../../packages/experimental/voice-input-bundle', import.meta.url))
 
-it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from standby and submits only the reviewed transcript through Session replay', async () => {
+it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records with an edited hold shortcut and submits only the reviewed transcript through Session replay', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'dsh-voice-browser-'))
   const resources: { scaffold?: WebScaffold; browser?: Browser } = {}
   onTestFinished(async () => {
@@ -28,7 +32,16 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
     }
   })
   const overlay = join(scratch, 'voice.patch.yml')
-  await writeFile(overlay, '- id: speech-to-text-sensevoice\n  disabled: true\n')
+  const preset = composeEntries([loadOverlayPatches('voice replay', standardPatch)]).find(row => row.id === 'preset-standard')
+  if (preset === undefined) throw new Error('Voice replay requires the standard preset')
+  const config = preset.config as PresetDefinition
+  // The borrowed Session includes the browser time-zone guidance in its recorded request.
+  const plugins = config.plugins.map(plugin => plugin.id === 'time-context'
+    ? { ...plugin, config: { ...plugin.config, includeTimeZone: true } } : plugin)
+  await writeFile(overlay, stringifyEntryYaml([
+    { id: 'speech-to-text-sensevoice', disabled: true },
+    { id: 'preset-standard', config: { ...config, plugins } },
+  ], { lineWidth: -1 }))
   const prompt = fixtureUserPrompts(await readFile(fixture, 'utf8'))[0]!
   const prefix = 'Use the bash tool to '
   const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: bundle, enabled: true }] },
@@ -64,10 +77,12 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   await page.addInitScript(() => {
     const holder = window as Window & {
       voiceTestStreams?: MediaStream[]
+      voiceTestRequests?: number
       voiceTestExcluded?: string[]
       voiceTestNames?: Record<string, string>
     }
     holder.voiceTestStreams = []
+    holder.voiceTestRequests = 0
     holder.voiceTestExcluded = []
     holder.voiceTestNames = {}
     const enumerateDevices = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
@@ -80,6 +95,7 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
       })
     const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     navigator.mediaDevices.getUserMedia = async (constraints) => {
+      holder.voiceTestRequests = (holder.voiceTestRequests ?? 0) + 1
       const stream = await getUserMedia(constraints)
       holder.voiceTestStreams!.push(stream)
       return stream
@@ -215,17 +231,68 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   const sendBox = await page.getByRole('button', { name: 'Send message', exact: true }).boundingBox()
   expect(micBox!.x).toBeGreaterThan(modelBox!.x)
   expect(micBox!.x).toBeLessThan(sendBox!.x)
+  const holdKey = 'ControlLeft'
+  await openSettings(page, 'en')
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+  await settings.getByRole('button', { name: 'General', exact: true }).click()
+  await settings.getByRole('button', { name: 'Edit shortcuts', exact: true }).click()
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true })
+  const holdRow = shortcuts.getByRole('listitem').filter({ has: page.getByText('Hold to record', { exact: true }) })
+  const unboundHold = holdRow.getByText('No shortcut', { exact: true })
+  await unboundHold.waitFor()
+  const editHold = holdRow.getByRole('button', { name: 'Edit shortcut for Hold to record', exact: true })
+  await editHold.click()
+  const recorder = holdRow.getByRole('button', { name: 'Press one key', exact: true })
+  await expect.poll(() => recorder.evaluate(element => element === document.activeElement)).toBe(true)
+  await page.keyboard.down(holdKey)
+  try {
+    expect(await recorder.isEnabled()).toBe(true)
+  } finally {
+    await page.keyboard.up(holdKey)
+  }
+  await editHold.waitFor()
+  await unboundHold.waitFor({ state: 'hidden' })
+  await shortcuts.getByRole('button', { name: 'Close keyboard shortcuts', exact: true }).click()
+  await shortcuts.waitFor({ state: 'hidden' })
+  await settings.getByRole('button', { name: 'Close', exact: true }).click()
+  await settings.waitFor({ state: 'hidden' })
   await input.fill(prefix)
-  await mic.click()
-  await page.getByRole('button', { name: 'Stop and transcribe', exact: true }).waitFor()
-  expect(await page.evaluate(() => (window as Window & { voiceTestStreams?: MediaStream[] }).voiceTestStreams!
-    .at(-1)!.getAudioTracks()[0]!.getSettings().deviceId)).toBe(selectedDevice.deviceId)
-  await compareOrRefreshGolden(recordingExpected,
-    await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd), webSnapshotMode())
-  expect(await page.getByRole('dialog').count()).toBe(0)
-  // Controlled fake microphone audio occupies this recording interval; it is not a readiness wait.
-  await page.waitForTimeout(300)
-  await page.getByRole('button', { name: 'Stop and transcribe', exact: true }).click()
+  await input.focus()
+
+  const captureRequests = () => page.evaluate(() => (window as Window & { voiceTestRequests?: number }).voiceTestRequests)
+  const requestsBeforeHold = await captureRequests()
+  const stop = page.getByRole('button', { name: 'Stop and transcribe', exact: true })
+  await page.clock.install()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+  try {
+    try {
+      await page.keyboard.down(holdKey)
+      expect(await captureRequests()).toBe((requestsBeforeHold ?? 0) + 1)
+    } finally {
+      await page.clock.resume()
+    }
+    await stop.waitFor()
+    await page.keyboard.press('ArrowRight')
+    await mic.waitFor()
+  } finally {
+    await page.keyboard.up(holdKey)
+  }
+  expect(await input.innerText()).toBe(prefix)
+  expect(recognize).not.toHaveBeenCalled()
+
+  await page.keyboard.down(holdKey)
+  try {
+    await stop.waitFor()
+    expect(await page.evaluate(() => (window as Window & { voiceTestStreams?: MediaStream[] }).voiceTestStreams!
+      .at(-1)!.getAudioTracks()[0]!.getSettings().deviceId)).toBe(selectedDevice.deviceId)
+    await compareOrRefreshGolden(recordingExpected,
+      await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd), webSnapshotMode())
+    expect(await page.getByRole('dialog').count()).toBe(0)
+    // Give the fake microphone real time to produce audio before release.
+    await page.waitForTimeout(300)
+  } finally {
+    await page.keyboard.up(holdKey)
+  }
   await expect.poll(() => input.innerText()).toBe(prompt)
   expect(recognize).toHaveBeenCalledOnce()
   expect(messages).toBe(0)
@@ -251,7 +318,6 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   const controlBackground = await page.getByRole('button', { name: 'Add files or run commands', exact: true })
     .evaluate(element => getComputedStyle(element).backgroundColor)
   await mic.click()
-  const stop = page.getByRole('button', { name: 'Stop and transcribe', exact: true })
   await stop.waitFor()
   for (const width of [1280, 420]) {
     await page.setViewportSize({ width, height: 900 })

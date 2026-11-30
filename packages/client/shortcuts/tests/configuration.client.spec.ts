@@ -54,10 +54,25 @@ describe('preference document validation and conflict resolution', () => {
     expect(parseShortcutDocument(raw)).toBe('invalid')
   })
   it('refuses future versions without interpreting their fields', () => {
-    expect(parseShortcutDocument('{"schemaVersion":3,"profiles":17}')).toBe('future')
+    expect(parseShortcutDocument('{"schemaVersion":4,"profiles":17}')).toBe('future')
     expect(parseShortcutDocument(null)).toEqual({ schemaVersion: 1, profiles: {} })
     expect(() => parseBinding({ code: 'KeyB', modifiers: ['primary'], extra: true })).toThrow()
     expect(() => parseBinding({ code: 'Unknown', modifiers: [] })).toThrow()
+  })
+
+  it('persists a standalone modifier only for a hold command', () => {
+    const original: ShortcutDocument = { schemaVersion: 2, profiles: { 'desktop:macos': { 'test.one': primary('KeyA') } } }
+    const edit = { type: 'set', id: id('test.hold'), binding: { code: 'MetaRight', modifiers: [] } } as const
+    const catalog = parseShortcutDefinitions([...definitions, { id: edit.id, defaults: {}, hold: true }])
+    const updated = editShortcutDocument(original, edit, 'web', 'macos')
+    expect(updated.schemaVersion).toBe(3)
+    expect(updated.profiles['desktop:macos']).toEqual(original.profiles['desktop:macos'])
+    expect(parseShortcutDocument(JSON.stringify(updated))).toEqual(updated)
+    expect(parseShortcutDocument(JSON.stringify({ ...updated, schemaVersion: 2 }))).toBe('invalid')
+    expect(effectiveShortcuts(catalog, updated, 'web', 'macos').at(-1)).toMatchObject({ hold: true, issue: null })
+    expect(effectiveShortcuts([{ id: edit.id, defaults: {} }], updated, 'web', 'macos')[0]?.issue).toBe('unsupported-key')
+    expect(bindingIssue({ code: 'F1', modifiers: ['alt'] }, 'desktop', 'macos', true)).toBe('unsupported-key')
+    expect(bindingIssue({ code: 'F1', secondCode: 'F2', modifiers: [] }, 'desktop', 'macos', true)).toBe('unsupported-key')
   })
 
   it('lets explicit overrides displace new defaults, but disables both conflicting explicit overrides', () => {

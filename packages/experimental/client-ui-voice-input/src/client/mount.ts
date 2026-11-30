@@ -2,12 +2,13 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-experimental-api-speech-to-text/remote'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { VoiceInput, type VoiceInputInjected } from './VoiceInput.tsx'
+import { VoiceInput, type VoiceHoldTarget, type VoiceInputInjected } from './VoiceInput.tsx'
 import { Recording } from './audio.ts'
 import { createMicrophoneDeviceStore } from './microphone-device.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh } from './locales.ts'
@@ -33,8 +34,26 @@ function registerUi(ctx: Context): void {
       return () => { pluginNavigation.set(false) }
     }, 'voice-input: plugin navigation presence')
   })
+  const holdTargets = new Set<VoiceHoldTarget>()
+  ctx.inject(['shortcuts'], (scope: Context) => {
+    const t = scope.locale.bind(NS)
+    scope.effect(() => scope.shortcuts.registerHold({
+      id: 'voiceInput.hold' as ShortcutCommandId,
+      label: () => t('holdToRecord'), aliases: ['voice input', 'push to talk', '语音输入', '长按'], defaults: {},
+      resolveHold: ({ target, region }) => {
+        const visible = [...holdTargets].filter(composer => (composer.anchor()?.getClientRects().length ?? 0) > 0)
+        const focused = visible.find(composer => composer.anchor()?.closest('[data-composer-card]')?.contains(target))
+        const owner = focused ?? (region === 'page' && visible.length === 1 ? visible[0] : undefined)
+        return owner === undefined ? undefined : () => owner.start()
+      },
+    }), 'voice-input: hold shortcut')
+  })
   const actions: VoiceInputInjected = {
     openSettings: () => { ctx.get('pluginNavigation')?.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle') },
+    bindHold: (target) => {
+      holdTargets.add(target)
+      return () => { holdTargets.delete(target) }
+    },
     hooks: { speechReadiness: readiness.state, microphoneDevice: microphone, pluginNavigation },
     selectMicrophone: (device) => { microphone.set(device) },
     createRecording: () => {

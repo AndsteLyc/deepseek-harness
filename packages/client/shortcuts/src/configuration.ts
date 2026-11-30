@@ -1,17 +1,19 @@
 /** Validated preference documents and deterministic conflict resolution, without browser dependencies. */
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { bindingKey, isWebBindingAllowed, normalizeBinding } from './binding.ts'
+import { bindingKey, isHoldKey, isPhysicalModifier, isWebBindingAllowed, normalizeBinding } from './binding.ts'
 import type { NormalizedBinding, ShortcutBinding, ShortcutCommandId, ShortcutModifier, ShortcutPlatform, ShortcutProfile, ShortcutRuntime } from './binding.ts'
 
 /** Overrides are platform-local; absent commands inherit defaults and null explicitly unbinds. */
 export interface ShortcutDocument {
-  readonly schemaVersion: 1 | 2
+  readonly schemaVersion: 1 | 2 | 3
   readonly profiles: Readonly<Partial<Record<ShortcutProfile, Readonly<Record<string, ShortcutBinding | null>>>>>
 }
 /** Serializable command definitions accepted from the trusted product frame. */
 export interface ShortcutDefinition {
   readonly id: ShortcutCommandId
   readonly defaults: Readonly<Partial<Record<ShortcutProfile, ShortcutBinding>>>
+  /** A gesture with separate press and release edges. */
+  readonly hold?: true
   /** Fixed actions reserve one or more combinations instead of exposing an editable default. */
   readonly fixed?: readonly [ShortcutBinding, ...ShortcutBinding[]]
 }
@@ -21,6 +23,8 @@ export type BindingIssue = 'reserved' | 'unsupported-browser' | 'modifier-requir
 export interface EffectiveShortcut {
   readonly id: ShortcutCommandId
   readonly binding: NormalizedBinding | null
+  /** Present for commands triggered by a held key. */
+  readonly hold?: true
   readonly modified: boolean
   readonly conflicts: readonly ShortcutCommandId[]
   readonly issue: BindingIssue | null
@@ -51,6 +55,10 @@ export function parseBinding(value: unknown): ShortcutBinding | null {
     ...(typeof value.secondCode === 'string' ? { secondCode: value.secondCode } : {}),
   }
   normalizeBinding(binding, 'windows')
+  if (isPhysicalModifier(binding.secondCode ?? '')
+    || (isPhysicalModifier(binding.code) && (binding.secondCode !== undefined || binding.modifiers.length > 0))) {
+    throw new Error('A standalone modifier must be the only shortcut key')
+  }
   return binding
 }
 
@@ -64,8 +72,8 @@ export function parseShortcutDocument(raw: string | null): ShortcutDocument | 'i
   try {
     const value: unknown = JSON.parse(raw)
     if (!record(value)) return 'invalid'
-    if (typeof value.schemaVersion === 'number' && value.schemaVersion > 2) return 'future'
-    if ((value.schemaVersion !== 1 && value.schemaVersion !== 2) || !record(value.profiles)
+    if (typeof value.schemaVersion === 'number' && value.schemaVersion > 3) return 'future'
+    if ((value.schemaVersion !== 1 && value.schemaVersion !== 2 && value.schemaVersion !== 3) || !record(value.profiles)
       || Object.keys(value).some(key => key !== 'schemaVersion' && key !== 'profiles')) return 'invalid'
     const profiles: Record<string, Record<string, ShortcutBinding | null>> = {}
     for (const [profile, overrides] of Object.entries(value.profiles)) {
@@ -75,6 +83,7 @@ export function parseShortcutDocument(raw: string | null): ShortcutDocument | 'i
         if (!commandPattern.test(id)) return 'invalid'
         const parsed = parseBinding(binding)
         if (value.schemaVersion === 1 && parsed?.secondCode !== undefined) return 'invalid'
+        if (value.schemaVersion < 3 && parsed !== null && isPhysicalModifier(parsed.code)) return 'invalid'
         bindings[id] = parsed
       }
       profiles[profile] = bindings
@@ -91,10 +100,14 @@ export function parseShortcutDocument(raw: string | null): ShortcutDocument | 'i
  * @param binding - normalized candidate.
  * @param runtime - receiving application shell.
  * @param platform - receiving device.
+ * @param hold - validate one held key when true. The default validates a press binding.
  * @returns the rejection reason, or null when this combination is allowed.
  */
-export function bindingIssue(binding: NormalizedBinding, runtime: ShortcutRuntime, platform: ShortcutPlatform): BindingIssue | null {
+export function bindingIssue(binding: NormalizedBinding, runtime: ShortcutRuntime,
+  platform: ShortcutPlatform, hold?: true): BindingIssue | null {
   const { code, modifiers } = binding
+  if (hold) return isHoldKey(code) && binding.secondCode === undefined && modifiers.length === 0 ? null : 'unsupported-key'
+  if (isPhysicalModifier(code) || isPhysicalModifier(binding.secondCode ?? '')) return 'unsupported-key'
   if (runtime === 'desktop' && (platform === 'windows' || platform === 'macos')) return null
   if (binding.secondCode !== undefined) return 'unsupported-key'
   if (modifiers.length === 0 || modifiers.every(modifier => modifier === 'shift')) return 'modifier-required'
@@ -119,7 +132,7 @@ export function bindingIssue(binding: NormalizedBinding, runtime: ShortcutRuntim
  * @param platform - receiving device.
  * @returns the declared physical binding, or undefined for an unbound action.
  */
-export function resolveShortcutDefault(definition: ShortcutDefinition, runtime: ShortcutRuntime,
+export function resolveShortcutDefault(definition: Pick<ShortcutDefinition, 'id' | 'defaults'>, runtime: ShortcutRuntime,
   platform: ShortcutPlatform): ShortcutBinding | undefined {
   return definition.defaults[`${runtime}:${platform}`]
 }
@@ -136,11 +149,13 @@ export function effectiveShortcuts(definitions: readonly ShortcutDefinition[], d
   runtime: ShortcutRuntime, platform: ShortcutPlatform): readonly EffectiveShortcut[] {
   const overrides = document.profiles[`${runtime}:${platform}`] ?? {}
   const fixed = definitions.flatMap(row => row.fixed?.map(binding => ({ id: row.id, binding: normalizeBinding(binding, platform) })) ?? [])
-  const rows = definitions.filter(row => row.fixed === undefined).map(({ id, defaults }) => {
+  const rows = definitions.filter(row => row.fixed === undefined).map((definition) => {
+    const { id, hold } = definition
     const modified = Object.hasOwn(overrides, id)
-    const candidate = modified ? overrides[id] : resolveShortcutDefault({ id, defaults }, runtime, platform)
+    const candidate = modified ? overrides[id] : resolveShortcutDefault(definition, runtime, platform)
     const binding = candidate == null ? null : normalizeBinding(candidate, platform)
-    return { id, binding, modified, issue: binding === null ? null : bindingIssue(binding, runtime, platform) }
+    return { id, binding, modified, ...(hold ? { hold } : {}),
+      issue: binding === null ? null : bindingIssue(binding, runtime, platform, hold) }
   })
   return rows.map((row) => {
     const binding = row.binding
@@ -173,7 +188,8 @@ export function overlappingBindings(left: NormalizedBinding, right: NormalizedBi
  */
 export function editShortcutDocument(document: ShortcutDocument, edit: ShortcutEdit,
   runtime: ShortcutRuntime, platform: ShortcutPlatform): ShortcutDocument {
-  const schemaVersion = runtime === 'desktop' && (platform === 'macos' || platform === 'windows') ? 2 : document.schemaVersion
+  const schemaVersion = document.schemaVersion === 3 || (edit.type === 'set' && edit.binding !== null && isPhysicalModifier(edit.binding.code)) ? 3
+    : runtime === 'desktop' && (platform === 'macos' || platform === 'windows') ? 2 : document.schemaVersion
   const profile = `${runtime}:${platform}` as const
   let overrides = { ...document.profiles[profile] }
   switch (edit.type) {
@@ -214,11 +230,15 @@ export function parseShortcutDefinitions(value: unknown): readonly ShortcutDefin
   const ids = new Set<string>()
   for (const entry of value) {
     if (!record(entry) || typeof entry.id !== 'string' || !commandPattern.test(entry.id) || ids.has(entry.id)
-      || !record(entry.defaults) || Object.keys(entry).some(key => key !== 'id' && key !== 'defaults' && key !== 'fixed')) throw new Error('Invalid shortcut definition')
+      || !record(entry.defaults) || Object.keys(entry).some(key => key !== 'id' && key !== 'defaults' && key !== 'fixed' && key !== 'hold')
+      || (Object.hasOwn(entry, 'hold') && entry.hold !== true)) throw new Error('Invalid shortcut definition')
     ids.add(entry.id)
     if (Object.hasOwn(entry, 'fixed')) {
-      if (!Array.isArray(entry.fixed) || entry.fixed.length === 0 || Object.keys(entry.defaults).length > 0) throw new Error('Invalid fixed shortcut definition')
-      for (const binding of entry.fixed) if (parseBinding(binding) === null) throw new Error('Invalid fixed shortcut binding')
+      if (entry.hold || !Array.isArray(entry.fixed) || entry.fixed.length === 0 || Object.keys(entry.defaults).length > 0) throw new Error('Invalid fixed shortcut definition')
+      for (const candidate of entry.fixed) {
+        const binding = parseBinding(candidate)
+        if (binding === null || isPhysicalModifier(binding.code) || isPhysicalModifier(binding.secondCode ?? '')) throw new Error('Invalid fixed shortcut binding')
+      }
     }
     for (const [profile, candidate] of Object.entries(entry.defaults)) {
       if (!/^(desktop|web):(macos|windows|linux)$/u.test(profile)) throw new Error('Invalid shortcut profile')
@@ -235,7 +255,7 @@ export function parseShortcutDefinitions(value: unknown): readonly ShortcutDefin
         if (binding === undefined) continue
         const normalized = normalizeBinding(binding, platform)
         if (bindings.some(other => overlappingBindings(other, normalized))
-          || bindingIssue(normalized, runtime, platform) !== null) throw new Error('Conflicting or reserved shortcut default')
+          || bindingIssue(normalized, runtime, platform, entry.hold) !== null) throw new Error('Conflicting or reserved shortcut default')
         bindings.push(normalized)
       }
     }

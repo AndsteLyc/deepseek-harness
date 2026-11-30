@@ -12,8 +12,9 @@ import { desktopShortcutStorage, webShortcutStorage } from './storage.ts'
 import type { Shortcuts } from './types.ts'
 import type { ShortcutFixedInput } from './types.ts'
 import { installNativeKeyboard } from './native.ts'
+import { HoldInput } from './hold.ts'
 
-export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, Shortcuts } from './types.ts'
+export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, ShortcutHoldCommand, ShortcutHoldSession, Shortcuts } from './types.ts'
 export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
 export type { ShortcutBinding, ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 
@@ -66,8 +67,9 @@ export default class ShortcutsService extends Service implements Shortcuts {
     }
     const web = this.runtime === 'web' ? webShortcutStorage(window, this.platform, publish) : undefined
     this.adapter = web ?? desktopShortcutStorage(window)
+    const hold = new HoldInput((code, context) => this.registry.resolveHold(code, context))
     if (keyboard !== undefined) ctx.effect(() => installNativeKeyboard(window, keyboard, this.registry,
-      () => this.config.getSnapshot(), () => { this.fixedInput({ type: 'reset' }) }), 'shortcuts: native keyboard')
+      () => this.config.getSnapshot(), () => { hold.reset(); this.fixedInput({ type: 'reset' }) }), 'shortcuts: native keyboard')
     ctx.effect(() => {
       const off = this.adapter?.subscribe(publish)
       return () => { this.active = false; off?.(); web?.dispose() }
@@ -75,8 +77,13 @@ export default class ShortcutsService extends Service implements Shortcuts {
     this.syncDefinitions()
     ctx.effect(() => {
       const off = installKeyboard(window, this.registry, (input) => { this.fixedInput(input) },
-        keyboard !== undefined && (this.platform === 'macos' || this.platform === 'windows'))
-      return () => { off(); this.fixedListeners.clear() }
+        keyboard !== undefined && (this.platform === 'macos' || this.platform === 'windows'), hold)
+      let revision = this.config.getSnapshot().revision
+      const unsubscribe = this.config.subscribe(() => {
+        const next = this.config.getSnapshot().revision
+        if (next !== revision) { revision = next; hold.reset() }
+      })
+      return () => { unsubscribe(); off(); this.fixedListeners.clear() }
     }, 'shortcuts: keyboard')
     ctx.effect(() => ctx.locale.subscribe(() => { this.registry.refreshLabels() }), 'shortcuts: locale')
   }
@@ -86,13 +93,18 @@ export default class ShortcutsService extends Service implements Shortcuts {
   }
 
   register(command: Parameters<Shortcuts['register']>[0]): () => void {
-    const off = this.registry.register(command)
-    this.syncDefinitions()
-    return () => { off(); this.syncDefinitions() }
+    return this.publishRegistration(this.registry.register(command))
+  }
+
+  registerHold(command: Parameters<Shortcuts['registerHold']>[0]): () => void {
+    return this.publishRegistration(this.registry.register(command))
   }
 
   registerFixed(command: Parameters<Shortcuts['registerFixed']>[0]): () => void {
-    const off = this.registry.registerFixed(command)
+    return this.publishRegistration(this.registry.registerFixed(command))
+  }
+
+  private publishRegistration(off: () => void): () => void {
     this.syncDefinitions()
     return () => { off(); this.syncDefinitions() }
   }
@@ -116,11 +128,11 @@ export default class ShortcutsService extends Service implements Shortcuts {
     }
   }
 
-  describeBinding(binding: Parameters<Shortcuts['describeBinding']>[0]): ReturnType<Shortcuts['describeBinding']> {
+  describeBinding(binding: Parameters<Shortcuts['describeBinding']>[0], hold?: true): ReturnType<Shortcuts['describeBinding']> {
     const normalized = binding === null ? null : normalizeBinding(binding, this.platform)
     return { binding: normalized,
       keys: presentBinding(normalized, this.platform).keys,
-      issue: normalized === null ? null : bindingIssue(normalized, this.runtime, this.platform),
+      issue: normalized === null ? null : bindingIssue(normalized, this.runtime, this.platform, hold),
       conflicts: normalized === null ? [] : [...this.catalog.getSnapshot().filter(row => row.binding !== null
         && overlappingBindings(row.binding, normalized)).map(row => row.id),
       ...this.fixedCatalog.getSnapshot().filter(row => row.bindings.some(binding => overlappingBindings(binding, normalized)))

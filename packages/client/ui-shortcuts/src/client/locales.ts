@@ -1,5 +1,7 @@
 /** Shortcut reference copy; only implemented operations appear in the catalog. */
 export const zh = {
+  'record-hold': '按下一个键',
+  'hold-help': '按下并松开一个功能键，或单独按左侧或右侧的 Ctrl、Alt、Shift、Command 键（Windows 键）。',
   'edit-label': '修改{command}快捷键',
   record: '按下快捷键', 'record-help': '松开组合键即保存。Tab 切换操作，Esc 退出录键。',
   'web-help': '浏览器可用组合：Mod+/、Mod+Shift+,、Mod+Shift+.。Mod 在 Mac 上为 Command，其他系统为 Ctrl。',
@@ -35,6 +37,8 @@ export const zh = {
 }
 /** Typed English counterpart. */
 export const en: Record<keyof typeof zh, string> = {
+  'record-hold': 'Press one key',
+  'hold-help': 'Press and release a function key or a single left or right Ctrl, Alt, Shift, or Command key (Windows key on Windows).',
   'edit-label': 'Edit shortcut for {command}',
   record: 'Press a shortcut', 'record-help': 'Release the keys to save. Tab moves between actions; Esc cancels.',
   'web-help': 'Browser combinations: Mod+/, Mod+Shift+,, Mod+Shift+.. Mod is Command on Mac and Ctrl elsewhere.',
@@ -71,6 +75,8 @@ export const en: Record<keyof typeof zh, string> = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  'record-hold': 'キーを1つ押す',
+  'hold-help': 'ファンクションキー、または左右いずれかの Ctrl、Alt、Shift、Command（Windows キー）を1つ押して離します。',
   'edit-label': '{command}のショートカットを編集',
   'record': 'ショートカットを押してください',
   'record-help': 'キーを離すと保存されます。Tab でアクション間を移動、Esc でキャンセルします。',
@@ -131,6 +137,8 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  'record-hold': 'Pulse una tecla',
+  'hold-help': 'Pulse y suelte una tecla de función o una sola tecla Ctrl, Alt, Mayús o Comando (tecla Windows), izquierda o derecha.',
   'edit-label': 'Editar acceso directo para {command}',
   record: 'Presione un atajo', 'record-help': 'Suelta las teclas para guardar. La pestaña se mueve entre acciones; Esc se cancela.',
   'web-help': 'Combinaciones de navegador: Mod+/, Mod+Shift+, Mod+Shift+... Mod es Comando en Mac y Ctrl en otros lugares.',
@@ -167,6 +175,8 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  'record-hold': 'Appuyez sur une touche',
+  'hold-help': 'Appuyez puis relâchez une touche de fonction ou une seule touche Ctrl, Alt, Maj ou Commande (touche Windows), à gauche ou à droite.',
   'edit-label': 'Modifier le raccourci pour {command}',
   record: 'Appuyez sur un raccourci', 'record-help': "Relâchez les touches pour enregistrer. L'onglet se déplace entre les actions ; Esc annule.",
   'web-help': 'Combinaisons de navigateur : Mod+/, Mod+Shift+,, Mod+Shift+.. Mod est Command sur Mac et Ctrl ailleurs.',
@@ -203,6 +213,8 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  'record-hold': 'Eine Taste drücken',
+  'hold-help': 'Drücke und löse eine Funktionstaste oder eine einzelne linke oder rechte Strg-, Alt-, Umschalt- oder Befehlstaste (Windows-Taste).',
   'edit-label': 'Verknüpfung für {command} bearbeiten',
   record: 'Drücken Sie eine Verknüpfung', 'record-help': 'Lassen Sie die Tasten los, um zu speichern. Tab bewegt sich zwischen Aktionen; Esc bricht ab.',
   'web-help': 'Browserkombinationen: Mod+/, Mod+Umschalt+,, Mod+Umschalt+.. Mod ist Befehl auf dem Mac und Strg anderswo.',
@@ -239,6 +251,8 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  'record-hold': 'Нажмите одну клавишу',
+  'hold-help': 'Нажмите и отпустите функциональную клавишу или одну из левых или правых клавиш Ctrl, Alt, Shift или Command (клавишу Windows).',
   'edit-label': 'Изменить ярлык для {command}',
   record: 'Нажмите ярлык', 'record-help': 'Отпустите клавиши для сохранения. Tab перемещается между действиями; Esc отменяет.',
   'web-help': 'Комбинации браузера: Mod+/, Mod+Shift+, Mod+Shift+.. Mod — это команда на Mac, а в других местах — Ctrl.',
@@ -275,6 +289,8 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  'record-hold': 'Pressione uma tecla',
+  'hold-help': 'Pressione e solte uma tecla de função ou uma única tecla Ctrl, Alt, Shift ou Command (tecla Windows), à esquerda ou à direita.',
   'edit-label': 'Editar atalho para {command}',
   record: 'Pressione um atalho', 'record-help': 'Solte as teclas para salvar. A guia se move entre as ações; Esc cancela.',
   'web-help': 'Combinações de navegador: Mod+/, Mod+Shift+,, Mod+Shift+.. Mod é Command no Mac e Ctrl em outros lugares.',

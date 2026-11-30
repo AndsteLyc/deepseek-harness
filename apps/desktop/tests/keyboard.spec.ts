@@ -273,6 +273,22 @@ it('rejects other windows, subframes, remote/shell pages, and malformed edits', 
   f.detach(); await expect(get(f.event, f.definitions)).rejects.toThrow('rejected sender')
 })
 
+it('leaves both hold-key edges in the foreground product document', async () => {
+  const f = await fixture()
+  const snapshot = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet,
+    [{ id: 'voiceInput.hold', defaults: {}, hold: true }])
+  expect((await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit,
+    { type: 'set', id: 'voiceInput.hold', binding: { code: 'F1', modifiers: [] } }, snapshot.revision)).status).toBe('saved')
+  f.contents.send.mockClear()
+  const preventDefault = vi.fn()
+  for (const type of ['keyDown', 'keyUp']) {
+    f.contents.emit('before-input-event', { preventDefault }, { type, code: 'F1', key: 'F1', modifiers: [],
+      control: false, alt: false, shift: false, meta: false, isAutoRepeat: false, isComposing: false })
+  }
+  expect(preventDefault).not.toHaveBeenCalled()
+  expect(f.contents.send).not.toHaveBeenCalled()
+})
+
 it('routes embedded input once, follows rebindings, and guards native window closure by revision and focus', async () => {
   const f = await fixture()
   const closeItem = () => (f.keyboard.fileMenu({ fileMenu: 'File', closePage: 'Close' }).submenu as Electron.MenuItemConstructorOptions[])[0]!

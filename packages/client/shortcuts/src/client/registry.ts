@@ -1,9 +1,11 @@
 /** Command registration, normalized default bindings, and synchronous dispatch. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { bindingIssue, bindingKey, effectiveShortcuts, initialShortcutConfig, isWebBindingAllowed, normalizeBinding, overlappingBindings, presentBinding, resolveShortcutDefault } from '../protocol.ts'
+import { bindingIssue, bindingKey, effectiveShortcuts, initialShortcutConfig, isPhysicalModifier, isWebBindingAllowed, normalizeBinding, overlappingBindings, presentBinding, resolveShortcutDefault } from '../protocol.ts'
 import type { ShortcutCommandId, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 import type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture,
-  ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
+  ShortcutFixedCommand, ShortcutFixedCatalogEntry, ShortcutHoldCommand, ShortcutHoldSession } from './types.ts'
+
+type RegisteredShortcut = ShortcutCommand | ShortcutHoldCommand
 
 /** Dispatch consumption is independent of later business-operation success. */
 type ShortcutDispatch = { status: 'handled'; commandId: ShortcutCommandId }
@@ -12,10 +14,10 @@ type ShortcutDispatch = { status: 'handled'; commandId: ShortcutCommandId }
 
 /** Application command registry; adapters own event listeners, feature plugins own actions. */
 export class ShortcutRegistry {
-  private readonly commands = new Map<ShortcutCommandId, ShortcutCommand>()
+  private readonly commands = new Map<ShortcutCommandId, RegisteredShortcut>()
   private readonly fixedCommands = new Map<ShortcutCommandId, ShortcutFixedCommand>()
   private readonly conflicts = new Map<string, ShortcutCommand>()
-  private readonly bindings = new Map<string, ShortcutCommand>()
+  private readonly bindings = new Map<string, RegisteredShortcut>()
   private readonly state
   /** Effective localized rows derived from the accepted configuration. */
   readonly catalog
@@ -38,8 +40,10 @@ export class ShortcutRegistry {
    * @returns definitions without callbacks or localized labels.
    */
   definitions(): readonly ShortcutDefinition[] {
-    return [...[...this.commands.values()].map(({ id, defaults }) => ({ id, defaults })),
-      ...[...this.fixedCommands.values()].map(({ id, bindings }) => ({ id, defaults: {}, fixed: bindings }))]
+    const editable = [...this.commands.values()].map((command): ShortcutDefinition => ({
+      id: command.id, defaults: command.defaults, ...('resolveHold' in command ? { hold: true } : {}),
+    }))
+    return [...editable, ...[...this.fixedCommands.values()].map(({ id, bindings }) => ({ id, defaults: {}, fixed: bindings }))]
   }
 
   /**
@@ -49,7 +53,12 @@ export class ShortcutRegistry {
    */
   registerFixed(command: ShortcutFixedCommand): () => void {
     if (this.fixedCommands.has(command.id) || this.commands.has(command.id)) throw new Error(`Duplicate shortcut command: ${command.id}`)
-    for (const binding of command.bindings) normalizeBinding(binding, this.platform)
+    for (const binding of command.bindings) {
+      const normalized = normalizeBinding(binding, this.platform)
+      if (isPhysicalModifier(normalized.code) || isPhysicalModifier(normalized.secondCode ?? '')) {
+        throw new Error(`Standalone modifier in fixed shortcut: ${command.id}`)
+      }
+    }
     this.fixedCommands.set(command.id, command)
     this.refreshLabels()
     return () => {
@@ -81,17 +90,18 @@ export class ShortcutRegistry {
    * @param command - feature-owned command definition.
    * @returns idempotent disposer removing both matching and catalog entries.
    */
-  register(command: ShortcutCommand): () => void {
+  register(command: RegisteredShortcut): () => void {
+    const hold = 'resolveHold' in command ? true : undefined
     if (this.commands.has(command.id) || this.fixedCommands.has(command.id)) throw new Error(`Duplicate shortcut command: ${command.id}`)
     for (const runtime of ['desktop', 'web'] as const) {
       for (const platform of ['macos', 'windows', 'linux'] as const) {
         const candidate = resolveShortcutDefault(command, runtime, platform)
         if (candidate === undefined) continue
         const binding = normalizeBinding(candidate, platform)
-        if (runtime === 'web' && !isWebBindingAllowed(binding, platform)) {
+        if (!hold && runtime === 'web' && !isWebBindingAllowed(binding, platform)) {
           throw new Error(`Unsupported Web shortcut: ${command.id}`)
         }
-        if (bindingIssue(binding, runtime, platform) !== null) throw new Error(`Reserved shortcut default: ${command.id}`)
+        if (bindingIssue(binding, runtime, platform, hold) !== null) throw new Error(`Reserved shortcut default: ${command.id}`)
         for (const existing of this.commands.values()) {
           const other = resolveShortcutDefault(existing, runtime, platform)
           if (other !== undefined && overlappingBindings(binding, normalizeBinding(other, platform))) {
@@ -118,10 +128,10 @@ export class ShortcutRegistry {
     this.conflicts.clear()
     const rows = effectiveShortcuts(this.definitions(), config.document, this.runtime, this.platform)
     const catalog = rows.map((row) => {
-      const command = this.commands.get(row.id) as ShortcutCommand
+      const command = this.commands.get(row.id) as RegisteredShortcut
       const enabled = config.status !== 'loading' && row.issue === null && row.conflicts.length === 0
       if (enabled && row.binding !== null) this.bindings.set(bindingKey(row.binding), command)
-      if (config.status !== 'loading' && row.issue === null && row.conflicts.length > 0 && row.binding !== null) {
+      if (!('resolveHold' in command) && config.status !== 'loading' && row.issue === null && row.conflicts.length > 0 && row.binding !== null) {
         this.conflicts.set(bindingKey(row.binding), command)
       }
       return { ...row, label: command.label(), aliases: command.aliases,
@@ -133,13 +143,25 @@ export class ShortcutRegistry {
   }
 
   /**
+   * Resolve the current hold target in the foreground product document.
+   * @param code - physical key with no additional modifiers.
+   * @param context - input target at the beginning of the hold.
+   * @returns a starter for the resolved target, or undefined when unavailable.
+   */
+  resolveHold(code: string, context: ShortcutContext): (() => ShortcutHoldSession | undefined) | undefined {
+    const command = this.bindings.get(code)
+    if (command === undefined || !('resolveHold' in command) || context.modal !== null || context.region === 'terminal') return undefined
+    return command.resolveHold(context)
+  }
+
+  /**
    * Invoke a native menu selection independently of its optional key binding.
    * @param id - registered product command.
    * @param context - live input owner and modal state.
    */
   invoke(id: ShortcutCommandId, context: ShortcutContext): void {
     const command = this.commands.get(id)
-    if (command === undefined || (context.modal !== null && !command.modals.includes(context.modal))) return
+    if (command === undefined || 'resolveHold' in command || (context.modal !== null && !command.modals.includes(context.modal))) return
     const result = command.resolve({ ...context, source: 'menu' })
     if (result.status === 'handled') result.run()
   }
@@ -159,7 +181,7 @@ export class ShortcutRegistry {
     const key = this.bindings.has(pairKey) || this.conflicts.has(pairKey) ? pairKey : bindingKey({ code: gesture.code, modifiers })
     const command = this.bindings.get(key) ?? this.conflicts.get(key)
     const priority = this.runtime === 'desktop' && (this.platform === 'windows' || this.platform === 'macos')
-    if (command === undefined || (!priority && !command.regions.includes(context.region))) return { status: 'pass' }
+    if (command === undefined || 'resolveHold' in command || (!priority && !command.regions.includes(context.region))) return { status: 'pass' }
     if (!priority && context.region === 'terminal' && gesture.control && !gesture.meta && !gesture.alt && !gesture.shift
       && (gesture.code === 'KeyW' || gesture.code === 'KeyR')) return { status: 'pass' }
     if (!this.bindings.has(key)) {

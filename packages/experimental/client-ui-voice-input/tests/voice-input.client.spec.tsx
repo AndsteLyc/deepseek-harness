@@ -8,7 +8,7 @@ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SpeechPreparationState, SpeechProviderId, Transcript } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import { VoiceInput, type VoiceInputProps } from '../src/client/VoiceInput.tsx'
+import { VoiceInput, type VoiceHoldTarget, type VoiceInputProps } from '../src/client/VoiceInput.tsx'
 import { RecordingError, Recording } from '../src/client/audio.ts'
 import type { SpeechReadiness } from '../src/client/readiness.ts'
 import { zh } from '../src/client/locales.ts'
@@ -31,14 +31,15 @@ function fixture(recording?: Recording, navigable = true) {
   } })
   const transcribe = vi.fn<(request: unknown, signal: AbortSignal) => Promise<RemoteResult<Transcript>>>(
     async () => ({ ok: true, value: transcript }))
-  const props: VoiceInputProps = { sessionId: 'one' as SessionId, inputActions, transcribe, locked: false, onActiveChange: vi.fn(),
+  const bindHold = vi.fn((_target: VoiceHoldTarget) => () => {})
+  const props: VoiceInputProps = { sessionId: 'one' as SessionId, inputActions, transcribe, bindHold, locked: false, onActiveChange: vi.fn(),
     openSettings: vi.fn(), prepare: vi.fn(async () => {}), cancelPreparation: vi.fn(async () => {}), configure: vi.fn(async () => {}),
     selectMicrophone: vi.fn(), useMicrophoneDevice: bindSnapshotSelector(createSnapshotStore({ id: '', label: '' })),
     useSpeechReadiness: bindSnapshotSelector(readiness), createRecording: () => recording ?? capture,
     usePluginNavigation: bindSnapshotSelector(createSnapshotStore(navigable)),
     t: makeTranslate(zh, commonZh) }
   const view = render(<VoiceInput {...props} />)
-  return { props, capture, inputActions, readiness, transcribe, view }
+  return { props, capture, inputActions, readiness, transcribe, view, bindHold }
 }
 async function start(): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: zh.start }))
@@ -74,6 +75,22 @@ it.each(['cancel', 'escape', 'blur', 'hidden'])('releases a recording without tr
   }
   await screen.findByRole('button', { name: zh.start })
   expect(b.capture.dispose).toHaveBeenCalled()
+  expect(b.transcribe).not.toHaveBeenCalled()
+})
+
+it('cancels pending microphone capture when the user releases the hold', async () => {
+  const b = fixture(), permission = Promise.withResolvers<undefined>()
+  b.capture.start.mockReturnValueOnce(permission.promise)
+  const target = b.bindHold.mock.lastCall![0]
+  let hold: ReturnType<VoiceHoldTarget['start']>
+  act(() => { hold = target.start() })
+  expect(screen.getByRole('status').textContent).toBe(zh.requesting)
+  act(() => { hold!.release() })
+  permission.resolve(undefined)
+  await act(async () => {})
+  expect(screen.getByRole('button', { name: zh.start })).toBeTruthy()
+  expect(b.capture.dispose).toHaveBeenCalledOnce()
+  expect(b.capture.stop).not.toHaveBeenCalled()
   expect(b.transcribe).not.toHaveBeenCalled()
 })
 
@@ -298,7 +315,7 @@ it.each(['escape', 'hidden', 'session'])('discards pending permission after %s',
   expect(b.transcribe).not.toHaveBeenCalled()
 })
 
-it('offers installation on click without a preparation tooltip', () => {
+it('offers installation on click without a tooltip or shortcut popup', () => {
   const b = fixture(), state = b.readiness.getSnapshot()
   act(() => { b.readiness.set({ ...state, catalog: { ...state.catalog!, providers: [
     { ...state.catalog!.providers[0]!, preparation: { phase: 'unprepared' } },
@@ -308,6 +325,8 @@ it('offers installation on click without a preparation tooltip', () => {
   expect(mic.getAttribute('aria-haspopup')).toBe('dialog')
   fireEvent.pointerEnter(mic.parentElement!)
   expect(screen.queryByRole('tooltip')).toBeNull()
+  act(() => { b.bindHold.mock.lastCall![0].start() })
+  expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.click(mic)
   expect(screen.getByRole('dialog').textContent).toContain(zh['setupPrompt.body'])
   expect(b.capture.start).not.toHaveBeenCalled()

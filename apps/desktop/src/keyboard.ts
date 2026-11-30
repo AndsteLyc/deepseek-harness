@@ -65,7 +65,8 @@ export function installDesktopShortcuts(
     revision = definitions.length === 0 || snapshot.status === 'loading' ? undefined : snapshot.revision
     settingsEnabled = revision !== undefined && definitions.some(entry => entry.id === 'settings.open')
     const rows = snapshot.status === 'loading' ? [] : effectiveShortcuts(definitions, snapshot.document, 'desktop', platform)
-    keys = new Set(rows.flatMap(row => row.binding !== null && row.issue === null && row.conflicts.length === 0
+    // Hold bindings need both input edges in the renderer. Preventing native keydown can suppress keyup.
+    keys = new Set(rows.flatMap(row => !row.hold && row.binding !== null && row.issue === null && row.conflicts.length === 0
       ? [bindingKey(row.binding)] : []))
     const activeBinding = (id: string): NormalizedBinding | null => {
       const row = rows.find(entry => entry.id === id)

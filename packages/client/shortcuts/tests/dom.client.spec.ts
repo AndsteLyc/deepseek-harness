@@ -2,12 +2,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { fireEvent } from '@testing-library/dom'
 import { installKeyboard, detectEnvironment } from '../src/client/dom.ts'
+import { HoldInput } from '../src/client/hold.ts'
 import { ShortcutRegistry } from '../src/client/registry.ts'
 import type { ShortcutFixedInput } from '../src/client/types.ts'
 import type { ShortcutCommandId } from '../src/protocol.ts'
 
 let dispose: (() => void) | undefined
-afterEach(() => { dispose?.(); document.body.replaceChildren(); vi.restoreAllMocks() })
+afterEach(() => { dispose?.(); document.body.replaceChildren(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 function mount(runtime: 'desktop' | 'web' = 'web', platform: 'macos' | 'windows' = 'windows') {
   const registry = new ShortcutRegistry(runtime, platform)
@@ -46,6 +47,41 @@ it.each(['macos', 'windows'] as const)('leaves configurable %s shortcuts to nati
   press(input, { code: 'KeyG', key: 'g', ctrlKey: false })
   expect(run).not.toHaveBeenCalled()
   expect(fixed.mock.lastCall?.[0]).toMatchObject({ type: 'keydown', gesture: { code: 'KeyG' } })
+})
+
+it.each([
+  { key: 'Meta', code: 'MetaRight', metaKey: true },
+  { key: 'Alt', code: 'AltLeft', altKey: true },
+  { key: 'F1', code: 'F1' },
+])('starts on $code keydown and cancels without interrupting chords', (key) => {
+  const { registry, input } = mount('desktop', 'macos')
+  dispose?.()
+  const release = vi.fn(), cancel = vi.fn(), start = vi.fn(() => ({ release, cancel }))
+  registry.register({ id: 'test.hold' as ShortcutCommandId, label: () => 'Hold', aliases: [],
+    defaults: { 'desktop:macos': { code: key.code, modifiers: [] } }, resolveHold: () => start })
+  const hold = new HoldInput((code, context) => registry.resolveHold(code, context))
+  dispose = installKeyboard(window, registry, undefined, true, hold)
+  const down = () => press(input, { ctrlKey: false, ...key })
+  const up = () => fireEvent.keyUp(input, { key: key.key, code: key.code })
+  expect(down().defaultPrevented).toBe(key.code === 'F1')
+  expect(start).toHaveBeenCalledOnce()
+  press(input, { ctrlKey: false, ...key, repeat: true })
+  expect(start).toHaveBeenCalledOnce()
+  fireEvent.keyUp(input, { code: 'MetaLeft' })
+  expect(release).not.toHaveBeenCalled()
+  up()
+  expect(release).toHaveBeenCalledOnce()
+  down()
+  expect(press(input, { ...key, key: 'c', code: 'KeyC', ctrlKey: false }).defaultPrevented).toBe(false)
+  up()
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(release).toHaveBeenCalledOnce()
+  down()
+  fireEvent.blur(window)
+  up()
+  expect(start).toHaveBeenCalledTimes(3)
+  expect(cancel).toHaveBeenCalledTimes(2)
+  expect(release).toHaveBeenCalledOnce()
 })
 
 const optionCommandN = { key: 'Dead', code: 'KeyN', ctrlKey: false, altKey: true, metaKey: true } as const

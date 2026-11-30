@@ -31,6 +31,26 @@ const keyNames: Readonly<Record<string, string>> = {
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
 }
 const modifierOrder = ['control', 'alt', 'shift', 'meta'] as const
+const physicalModifiers = /^(Control|Alt|Shift|Meta)(Left|Right)$/u
+const functionKeys = /^F([1-9]|1[0-9]|2[0-4])$/u
+
+/**
+ * Identify a single key that can be held without typing or editing text on tap.
+ * @param code - physical keyboard code.
+ * @returns whether a hold command can use the key.
+ */
+export function isHoldKey(code: string): boolean {
+  return isPhysicalModifier(code) || functionKeys.test(code)
+}
+
+/**
+ * Identify a left or right modifier by its physical key code.
+ * @param code - physical keyboard code.
+ * @returns whether the code names a standalone modifier.
+ */
+export function isPhysicalModifier(code: string): boolean {
+  return physicalModifiers.test(code)
+}
 
 /**
  * Expand logical modifiers, deduplicate, and validate the physical code.
@@ -42,7 +62,7 @@ export function normalizeBinding(binding: ShortcutBinding, platform: ShortcutPla
   const codes: [string, ...string[]] = [binding.code, ...binding.secondCode === undefined ? [] : [binding.secondCode]]
   codes.sort()
   for (const code of codes) {
-    if (!/^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-9]|2[0-4]))$/u.test(code)
+    if (!/^(Key[A-Z]|Digit[0-9])$/u.test(code) && !isHoldKey(code)
       && !Object.hasOwn(keyNames, code)) throw new Error(`Unsupported shortcut code: ${code}`)
   }
   if (codes.length === 2 && codes[0] === codes[1]) throw new Error('Shortcut keys must be distinct')
@@ -77,6 +97,12 @@ export function presentBinding(binding: NormalizedBinding | null, platform: Shor
   const symbols = platform === 'macos'
     ? { control: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' }
     : { control: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
+  const physical = binding.code.toLowerCase()
+  const modifier = modifierOrder.find(value => physical === `${value}left` || physical === `${value}right`)
+  if (modifier !== undefined) {
+    const label = platform === 'windows' && modifier === 'meta' ? 'Win' : symbols[modifier]
+    return { keys: [`${physical.endsWith('left') ? 'L' : 'R'} ${label}`], aria: undefined }
+  }
   const ariaNames = { control: 'Control', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
   const ariaKey = binding.code === 'Space' ? 'Space' : binding.code === 'Escape' ? 'Escape'
     : binding.code.startsWith('Arrow') ? binding.code : key

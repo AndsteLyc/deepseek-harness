@@ -70,23 +70,25 @@ async function mount(options: {
   result?: () => Promise<ShortcutSaveResult>
   runtime?: 'web' | 'desktop'
   platform?: 'macos' | 'windows' | 'linux'
+  hold?: true
   describe?: Parameters<typeof ShortcutEditor>[0]['describeBinding']
   setup?: (registry: ShortcutRegistry) => void
 } = {}) {
   const platform = options.platform ?? 'macos'
   const runtime = options.runtime ?? 'desktop'
   const registry = new ShortcutRegistry(runtime, platform)
-  registry.register({ id, label: () => 'Toggle sidebar', aliases: [], defaults: {
+  if (options.hold) registry.register({ id, label: () => 'Hold to record', aliases: [], defaults: {}, resolveHold: () => undefined })
+  else registry.register({ id, label: () => 'Toggle sidebar', aliases: [], defaults: {
     [`${runtime}:${platform}`]: platform === 'linux' && runtime === 'web'
       ? { code: 'Slash', modifiers: ['primary'] }
       : { code: 'KeyB', modifiers: runtime === 'desktop' ? ['primary'] : ['primary', 'alt'] },
   },
   regions: ['page'], modals: [], resolve: () => ({ status: 'handled', run() {} }) })
-  const describeBinding: Parameters<typeof ShortcutEditor>[0]['describeBinding'] = (binding) => {
+  const describeBinding: Parameters<typeof ShortcutEditor>[0]['describeBinding'] = (binding, hold) => {
     const normalized = binding === null ? null : normalizeBinding(binding, platform)
     return { binding: normalized,
       keys: presentBinding(normalized, platform).keys,
-      issue: normalized === null ? null : bindingIssue(normalized, runtime, platform),
+      issue: normalized === null ? null : bindingIssue(normalized, runtime, platform, hold),
       conflicts: normalized === null ? [] : [...registry.catalog.getSnapshot().filter(row => row.binding !== null
         && overlappingBindings(row.binding, normalized)).map(row => row.id),
       ...registry.fixedCatalog.getSnapshot().filter(row => row.bindings.some(binding => overlappingBindings(binding, normalized)))
@@ -110,7 +112,9 @@ async function mount(options: {
     describeBinding={options.describe ?? describeBinding}
     recording={recording} t={makeTranslate(en)}
     onClose={onClose} onSaved={onSaved} onError={onError} />)
-  if (options.recording === undefined) await waitFor(() => { expect((screen.getByRole('button', { name: 'Press a shortcut' })).hasAttribute('disabled')).toBe(false) })
+  if (options.recording === undefined) await waitFor(() => {
+    expect(screen.getByRole('button', { name: options.hold ? en['record-hold'] : en.record }).hasAttribute('disabled')).toBe(false)
+  })
   return { registry, persistence, storage, onClose, onSaved, onError, recording, view }
 }
 const press = (code: string, extra: KeyboardEventInit = {}) => {
@@ -118,6 +122,26 @@ const press = (code: string, extra: KeyboardEventInit = {}) => {
   fireEvent.keyDown(recorder, { code, key: code.replace('Key', ''), metaKey: true, ...extra })
   fireEvent.keyUp(recorder, { code, ...extra })
 }
+
+it.each(['desktop', 'web'] as const)('saves a standalone right Command in %s after rejecting a typing key and a chord', async (runtime) => {
+  const f = await mount({ hold: true, runtime })
+  const recorder = screen.getByRole('button', { name: en['record-hold'] })
+  recorder.focus()
+  fireEvent.keyDown(recorder, { code: 'KeyA', key: 'a' })
+  fireEvent.keyUp(recorder, { code: 'KeyA' })
+  expect(f.onError).toHaveBeenLastCalledWith(en['hold-help'])
+  const command = { code: 'MetaRight', key: 'Meta', metaKey: true }
+  fireEvent.keyDown(recorder, command)
+  fireEvent.keyDown(recorder, { code: 'KeyC', key: 'c', metaKey: true })
+  fireEvent.keyUp(recorder, command)
+  fireEvent.keyUp(recorder, { code: 'KeyC' })
+  expect(f.storage.write).not.toHaveBeenCalled()
+  fireEvent.keyDown(recorder, command)
+  expect(f.storage.write).not.toHaveBeenCalled()
+  fireEvent.keyUp(recorder, command)
+  await waitFor(() => { expect(f.onSaved).toHaveBeenCalledOnce() })
+  expect(f.registry.catalog.getSnapshot()[0]).toMatchObject({ binding: { code: 'MetaRight', modifiers: [] }, keys: ['R ⌘'] })
+})
 
 it.each([
   { platform: 'windows', code: 'KeyC', key: 'c', ctrlKey: true, keys: ['Ctrl', '+', 'C'] },

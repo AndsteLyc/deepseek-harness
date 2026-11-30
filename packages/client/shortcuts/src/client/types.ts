@@ -17,11 +17,14 @@ export type ShortcutResolution = { status: 'handled'; run(): void }
   | { status: 'blocked'; reason: string }
   | { status: 'pass' }
 /** One command's labels, defaults, input ownership, and target resolver. */
-export interface ShortcutCommand {
+interface ShortcutCommandBase {
   readonly id: ShortcutCommandId
   readonly label: () => string
   readonly aliases: readonly string[]
   readonly defaults: Readonly<Partial<Record<ShortcutProfile, ShortcutBinding>>>
+}
+/** One command's labels, defaults, and input ownership. */
+export interface ShortcutCommand extends ShortcutCommandBase {
   readonly regions: readonly ShortcutRegion[]
   /**
    * Allowed modal identifiers for Web/Linux keyboard input and explicit menu actions;
@@ -29,6 +32,22 @@ export interface ShortcutCommand {
    */
   readonly modals: readonly string[]
   resolve(context: ShortcutContext): ShortcutResolution
+}
+/** An editable shortcut that can start an operation and complete it on key release. */
+export interface ShortcutHoldCommand extends ShortcutCommandBase {
+  /**
+   * Resolve a hold in the foreground document.
+   * @param context - original keyboard target and region.
+   * @returns a callback to start the operation on keydown, or undefined when unavailable.
+   */
+  resolveHold(context: ShortcutContext): (() => ShortcutHoldSession | undefined) | undefined
+}
+/** An action started by a single held key. */
+export interface ShortcutHoldSession {
+  /** Complete the operation after the user releases the configured key. */
+  release(): void
+  /** Discard work when focus changes or another key interrupts the hold. */
+  cancel(): void
 }
 /** JSON-compatible catalog row, shared by reference, tooltips, and controls. */
 export interface ShortcutCatalogEntry {
@@ -38,6 +57,8 @@ export interface ShortcutCatalogEntry {
   readonly keys: readonly string[]
   readonly aria: string | undefined
   readonly binding: NormalizedBinding | null
+  /** Presents and records one held key when present. */
+  readonly hold?: true
   readonly modified: boolean
   readonly conflicts: readonly ShortcutCommandId[]
   readonly issue: BindingIssue | null
@@ -106,9 +127,10 @@ export interface Shortcuts {
   /**
    * Describe a candidate using the device's physical-key and reservation rules; invalid codes throw.
    * @param binding - candidate combination, or null for an unbound command.
+   * @param hold - validate one held key when true. The default validates a press binding.
    * @returns canonical binding, visible keys, rejection reason, and overlapping editable/fixed command IDs.
    */
-  describeBinding(binding: ShortcutBinding | null): {
+  describeBinding(binding: ShortcutBinding | null, hold?: true): {
     binding: NormalizedBinding | null
     keys: readonly string[]
     issue: BindingIssue | null
@@ -139,4 +161,10 @@ export interface Shortcuts {
    * @returns disposer removing the binding and catalog entry.
    */
   register(command: ShortcutCommand): () => void
+  /**
+   * Register an action with distinct hold, release, and cancellation edges.
+   * @param command - feature-owned labels, defaults, and foreground target resolver.
+   * @returns disposer removing the binding and catalog entry.
+   */
+  registerHold(command: ShortcutHoldCommand): () => void
 }
