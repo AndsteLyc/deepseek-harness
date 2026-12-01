@@ -26,12 +26,15 @@ trap 'exit 143' TERM
 /usr/bin/hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg" </dev/null
 
 node --input-type=module - "$mountpoint" <<'JS'
-import { realpathSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { readCuaApplication } from './scripts/cua-helper/payload.ts'
 
+const { name } = JSON.parse(readFileSync('packages/experimental/cua-macos/package.json', 'utf8'))
+assert.match(name, /^@deepseek-ai\/dsh-(?:experimental-)?cua-macos$/u)
 const directory = join(process.argv[2], 'DeepSeek Harness.app/Contents/Resources/app.asar.unpacked/dsh/node_modules',
-  '@deepseek-ai/dsh-cua-macos/native/bin/darwin-x64')
+  name, 'native/bin/darwin-x64')
 if (realpathSync(directory) !== directory) throw new Error(`CUA payload path traverses a symlink: ${directory}`)
 // The staged digest covers the signed x86_64 binary, its bundle resources, executable bits and ticket.
 const { bundle } = readCuaApplication(directory)
