@@ -72,7 +72,7 @@
   border-radius: 2px;
 }
 
-.heading[data-has-status] .text {
+.heading:has(.statusText) .text {
   flex-basis: 12em;
 }
 

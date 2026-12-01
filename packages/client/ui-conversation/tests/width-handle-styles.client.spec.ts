@@ -16,9 +16,8 @@ function rule(css: string, selector: string): string {
 
 describe('conversation width handle styles', () => {
   it('keeps the gutter hit target narrow', () => {
-    for (const side of ['left', 'right']) {
-      expect(conversationCss).toMatch(new RegExp(`\\.widthHandle\\[data-side='${side}'\\]\\s*\\{[^}]*width:\\s*min\\(\\s*10px`, 's'))
-    }
+    const handle = rule(conversationCss, '.widthHandle')
+    expect(handle).toMatch(/width:\s*min\(\s*10px/)
   })
 
   it('keeps the hover indicator compact', () => {

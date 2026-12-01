@@ -4,7 +4,7 @@ English | [中文](FORK.zh.md)
 
 ## Official releases
 
-The current official baseline is recorded by tag and source tree in [fork-release.json](fork-release.json). The application version equals that release. Published manifests also record `upstreamTag`, `upstreamCommit`, and the actual fork build commit so builds with the same version remain distinguishable.
+The official RC baseline is recorded by tag and source tree in [fork-release.json](fork-release.json). The application version equals that release. Published manifests also record `upstreamTag`, `upstreamCommit`, and the actual fork build commit so builds with the same version remain distinguishable.
 
 `customPaths` lists the product files carrying this fork's customizations and the previously sealed archive records retained across the baseline adjustment. The release check rejects undeclared tracked or untracked changes, a tag with a different source tree, and a mismatched application version. The fork-owned `.github` directory holds its automation and this policy.
 

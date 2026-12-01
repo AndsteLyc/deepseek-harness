@@ -25,6 +25,7 @@ import {
   writeLinuxStartupError,
 } from './runner-protocol.ts'
 import type {
+  LinuxLaunchFiles,
   LinuxLaunchRequest,
   SerializedRunnerError,
   WindowsRunnerResult,
@@ -397,19 +398,14 @@ class WindowsJobRunner {
     if (!this.resultStarted) {
       this.resultStarted = true
       try {
-        await this.deliverRunnerError(error)
-      } catch (_parentDisconnected) {
+        await sendMessage(this.host, { type: 'error', error: serializeRunnerError(error) })
+        this.resultDelivered = true
+      } catch {
         // The disconnected parent observes runner infrastructure failure.
       }
     }
     this.releaseOwnedJob()
     this.finish(127)
-  }
-
-  /** Send `error` as the runner result and record its delivery; rejects when the parent is gone. */
-  private async deliverRunnerError(error: unknown): Promise<void> {
-    await sendMessage(this.host, { type: 'error', error: serializeRunnerError(error) })
-    this.resultDelivered = true
   }
 
   private releaseOwnedJob(): void {
@@ -418,24 +414,12 @@ class WindowsJobRunner {
     const api = this.api
     if (api === undefined) return
     if (this.jobHandle !== undefined) {
-      try {
-        this.internals.terminateJob(api, this.jobHandle, 1)
-      } catch (_jobTerminateFailed) {
-        // Closing the Job handle below still kills its processes on close.
-      }
-      try {
-        this.internals.closeHandleChecked(api, this.jobHandle, 'ordinary process Job cleanup')
-      } catch (_handleCloseFailed) {
-        // Every caller finishes the runner next, and runner exit releases the handle.
-      }
+      try { this.internals.terminateJob(api, this.jobHandle, 1) } catch { /* Continue to kill-on-close. */ }
+      try { this.internals.closeHandleChecked(api, this.jobHandle, 'ordinary process Job cleanup') } catch { /* Best effort after failure. */ }
       this.jobHandle = undefined
     }
     if (this.processHandle !== undefined) {
-      try {
-        this.internals.closeHandleChecked(api, this.processHandle, 'ordinary direct process cleanup')
-      } catch (_handleCloseFailed) {
-        // Every caller finishes the runner next, and runner exit releases the handle.
-      }
+      try { this.internals.closeHandleChecked(api, this.processHandle, 'ordinary direct process cleanup') } catch { /* Best effort after failure. */ }
       this.processHandle = undefined
     }
   }
@@ -487,19 +471,16 @@ export async function reportSpawnRunnerFailure(
   host: RunnerHost = process,
 ): Promise<void> {
   if (selection === WINDOWS_RUNNER_SELECTION) {
-    try {
-      await sendMessage(host, { type: 'error', error: serializeRunnerError(error) })
-    } catch (_parentDisconnected) {
-      // No IPC transport remains; the parent observes exit code 127.
-    }
+    try { await sendMessage(host, { type: 'error', error: serializeRunnerError(error) }) } catch { /* No transport remains. */ }
     host.exitCode = 127
     if (host.connected) host.disconnect()
     return
   }
   if (selection !== undefined) {
     try {
-      writeLinuxStartupError(linuxLaunchFilesFromLocator(selection), { type: 'error', error: serializeRunnerError(error) })
-    } catch (_startupErrorUnwritable) {
+      const files: LinuxLaunchFiles = linuxLaunchFilesFromLocator(selection)
+      writeLinuxStartupError(files, { type: 'error', error: serializeRunnerError(error) })
+    } catch {
       // The parent will report an unconsumed request or missing runner result.
     }
   }

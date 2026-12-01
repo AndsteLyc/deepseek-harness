@@ -8,7 +8,6 @@
  * suite runs on every platform without a system `rg` install; the
  * fake-service suite (tools.spec.ts) carries the coverage gate.
  */
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { executeModelToolFixture, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
@@ -19,8 +18,7 @@ import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '@deepseek-ai/dsh-tools'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
@@ -35,7 +33,7 @@ let callCounter = 0
 function call(name: string, args: unknown, agentObj?: object) {
   return executeToolFixture(ctx, {
     signal: testToolSignal,
-    callId: brandString<ToolCallId>(`it-${++callCounter}`),
+    callId: ToolCallId(`it-${++callCounter}`),
     name,
     arguments: args,
     ...agentObj ? { agent: agentObj as never } : {},
@@ -68,7 +66,6 @@ describe('search tools over the real subprocess service + the packaged rg', () =
     ctx = new Context()
 
     provideWorkingDirectoryFixture(ctx)
-    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
@@ -128,7 +125,7 @@ describe('search tools over the real subprocess service + the packaged rg', () =
       const spawn = vi.spyOn(ctx.subprocess, 'spawn')
       const result = await executeModelToolFixture(ctx, {
         signal: testToolSignal,
-        callId: brandString<ToolCallId>(`deep-glob-${++callCounter}`),
+        callId: ToolCallId(`deep-glob-${++callCounter}`),
         name: 'glob',
         arguments: { pattern },
         agent: agent() as never,
@@ -284,7 +281,7 @@ describe('search tools over the real subprocess service + the packaged rg', () =
       const controller = new AbortController()
       controller.abort()
       const result = await executeToolFixture(ctx, {
-        callId: brandString<ToolCallId>(`it-${++callCounter}`),
+        callId: ToolCallId(`it-${++callCounter}`),
         name: 'grep',
         arguments: { pattern: 'x' },
         signal: controller.signal,

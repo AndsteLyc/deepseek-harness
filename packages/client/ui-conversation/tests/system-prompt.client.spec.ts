@@ -1,25 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session/types'
-import type { MessageId } from '@deepseek-ai/dsh-llm/types'
-import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import { inspectSystemPrompt, type SystemPromptState } from '../src/client/contract/system-prompt.ts'
 
-function system(seq: number, text: string, replaces?: number): SessionEvent<'system/message'> {
+function system(seq: number, text: string, replaces?: number): SessionEvent {
   return {
-    seq: SessionSeq(seq), time: seq, type: 'system/message',
-    data: { turn: 1, step: seq, message: {
-      id: brandString<MessageId>(`system-${seq}`), role: 'system', content: [{ type: 'text', text }], source: { kind: 'system-prompt' },
-    } },
-    surfaceOp: replaces === undefined ? 'append' : { op: 'replace', startSeq: SessionSeq(replaces), endSeq: SessionSeq(replaces) },
-  }
+    seq, time: seq, type: 'system/message',
+    data: { turn: 1, step: seq, message: { role: 'system', content: [{ type: 'text', text }] } },
+    surfaceOp: replaces === undefined ? 'append' : { op: 'replace', startSeq: replaces, endSeq: replaces },
+  } as unknown as SessionEvent
 }
 
-function replace(seq: number, start: number, end: number): SessionEvent<'user/message'> {
-  return {
-    seq: SessionSeq(seq), time: seq, type: 'user/message',
-    data: { id: brandString<MessageId>(`user-${seq}`), role: 'user', source: { kind: 'user' }, content: [] },
-    surfaceOp: { op: 'replace', startSeq: SessionSeq(start), endSeq: SessionSeq(end) },
-  }
+function replace(seq: number, start: number, end: number): SessionEvent {
+  return { seq, time: seq, type: 'user/message', surfaceOp: { op: 'replace', startSeq: start, endSeq: end } } as SessionEvent
 }
 
 function fold(events: readonly SessionEvent[]): SystemPromptState | undefined {
@@ -27,21 +19,11 @@ function fold(events: readonly SessionEvent[]): SystemPromptState | undefined {
 }
 
 describe('loaded system surface interpretation', () => {
-  it('tracks head replacements while retaining later updates', () => {
-    const events = [system(1, 'initial'), system(3, 'updated'), system(5, 'tail')]
-    const first = fold([...events, system(8, 'snapshot', 1), replace(9, 2, 4)])
-    expect(first?.nodes.map(item => item.node.text)).toEqual(['snapshot', 'tail'])
-    const repeated = fold([...events, system(8, 'snapshot', 1), replace(9, 2, 4),
-      system(10, 'new snapshot', 8), replace(11, 9, 5)])
-    expect(repeated?.nodes.map(item => item.node.text)).toEqual(['new snapshot'])
-    expect(first?.nodes.map(item => item.node.text)).toEqual(['snapshot', 'tail'])
-  })
-
   it('withholds unknown replacement order until the missing prefix is loaded', () => {
     const prefix = [system(1, 'A'), system(3, 'B'), system(5, 'A2', 1)]
     const tail = [system(6, 'C', 3), system(7, 'D', 5)]
     expect(fold(tail)?.effective).toBeUndefined()
-    expect(fold([...prefix, ...tail])?.effective?.text).toBe('D\n\nC')
+    expect(fold([...prefix, ...tail])?.effective?.text).toBe('C')
   })
 
   it('restores A after compaction shadows B while preserving historical state', () => {
@@ -50,7 +32,7 @@ describe('loaded system surface interpretation', () => {
     const restored = inspectSystemPrompt(b, replace(7, 3, 5))
     expect(restored.effective).toMatchObject({ text: 'A', seq: 7, update: false })
     expect(a?.effective?.text).toBe('A')
-    expect(b.effective?.text).toBe('A\n\nB')
+    expect(b.effective?.text).toBe('B')
     expect(inspectSystemPrompt(restored, replace(8, 7, 7)).effective).toBe(restored.effective)
   })
 
@@ -63,9 +45,9 @@ describe('loaded system surface interpretation', () => {
     expect(state?.nodes.map(item => item.node.text)).toEqual(['new A'])
   })
 
-  it('combines surviving additions across head rewrites and ignores empty tails', () => {
+  it('keeps later nonempty nodes authoritative over head rewrites and ignores empty tails', () => {
     const b = fold([system(1, 'A'), system(3, 'B'), system(5, 'head', 1)])
-    expect(b?.effective?.text).toBe('head\n\nB')
+    expect(b?.effective?.text).toBe('B')
     const head = inspectSystemPrompt(b, system(6, '', 3))
     expect(head.effective).toMatchObject({ text: 'head', seq: 6, update: false })
     expect(inspectSystemPrompt(head, system(7, '', 5)).effective?.text).toBe('')
@@ -94,7 +76,7 @@ describe('loaded system surface interpretation', () => {
     const multiBlock = { ...event, data: { ...event.data, message: {
       ...event.data.message, content: [{ type: 'text' as const, text: 'A' }, { type: 'text' as const, text: 'B' }],
     } } }
-    expect(inspectSystemPrompt(undefined, multiBlock).effective?.text).toBe('A\n\nB')
+    expect(inspectSystemPrompt(undefined, multiBlock).effective?.text).toBe('AB')
     expect(inspectSystemPrompt(undefined, system(2, '')).effective).toBeUndefined()
   })
 })

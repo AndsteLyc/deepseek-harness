@@ -96,7 +96,7 @@ export class OpenInAppPathController {
     let ok = false
     try {
       ok = (await this.remote.session.openWorkspacePath(request)).ok
-    } catch (_hostUnreachable) {
+    } catch {
       // Swallows carrier rejections: a Host that cannot be reached failed the
       // gesture like a Host that refused it, and the control announces that.
     }
@@ -173,13 +173,14 @@ export class OpenInAppPathController {
   }
 
   private async run(): Promise<void> {
-    let result: RemoteResult<boolean> | undefined
+    let available = false
     try {
-      result = await this.remote.session.canOpenWorkspacePath()
-    } catch (_hostUnreachable) {
+      const result = await this.remote.session.canOpenWorkspacePath()
+      available = result.ok && result.value
+    } catch {
       // Swallows carrier rejections: an unreachable Host reads as no desktop,
       // so the preview shows no path control rather than a broken one.
     }
-    this.desktop.set(result?.ok === true && result.value)
+    this.desktop.set(available)
   }
 }

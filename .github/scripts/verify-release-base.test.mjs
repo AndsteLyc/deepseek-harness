@@ -77,6 +77,19 @@ test('rejects a version label that differs from the pinned release', t => {
   assert.throws(() => verifyReleaseBase(f.root), /does not match dsh-v0.2.2-rc.3/)
 })
 
+test('rejects a pinned Alpha even when its source tree and version match', t => {
+  const f = fixture(t)
+  const version = '0.2.3-alpha.2'
+  f.write('package.json', JSON.stringify({ version }))
+  f.git('add', 'package.json')
+  f.git('commit', '-m', 'official Alpha')
+  f.config.upstreamTag = `dsh-v${version}`
+  f.git('tag', f.config.upstreamTag)
+  f.config.upstreamTree = f.git('rev-parse', 'HEAD^{tree}')
+  f.writeConfig()
+  assert.throws(() => verifyReleaseBase(f.root), /declare an official RC tag/)
+})
+
 test('rejects malformed release declarations', t => {
   const f = fixture(t)
   f.config.customPaths = null

@@ -69,17 +69,17 @@ describe('Codex provider public Loader composition', () => {
       tools: [
         {
           name: 'subagent_codex',
-          parameterNames: ['description', 'name', 'prompt'],
+          parameterNames: ['cwd', 'description', 'name', 'prompt'],
           required: ['description', 'prompt'],
         },
         {
           name: 'subagent_codex_primary',
-          parameterNames: ['description', 'name', 'prompt'],
+          parameterNames: ['cwd', 'description', 'name', 'prompt'],
           required: ['description', 'prompt'],
         },
         {
           name: 'subagent_codex_secondary',
-          parameterNames: ['description', 'name', 'prompt'],
+          parameterNames: ['cwd', 'description', 'name', 'prompt'],
           required: ['description', 'prompt'],
         },
       ],

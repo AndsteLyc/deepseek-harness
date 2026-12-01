@@ -5,13 +5,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Webhooks } from '@octokit/webhooks'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { snapshotJsonValue } from '@deepseek-ai/dsh-util-values'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import type {
+import {
   WebhookDeliveryId,
   WebhookSourceId,
-  VerifiedWebhookDelivery,
-} from '@deepseek-ai/dsh-webhook/types'
-import type {} from '@deepseek-ai/dsh-webhook'
+  type VerifiedWebhookDelivery,
+} from '@deepseek-ai/dsh-webhook'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import { readBoundedUtf8Body, WebhookHttpError } from './body.ts'
 import type { GitHubJsonObject } from './types.ts'
@@ -101,15 +99,15 @@ export function createGitHubWebhookHandler(
       let verified = false
       try {
         verified = await new Webhooks({ secret: credential.value }).verify(body, signature)
-      } catch (_verificationFailed) {
+      } catch {
         // Octokit verification errors carry no response detail safe or useful to the sender.
       }
       if (!verified) throw new WebhookHttpError(401, 'invalid webhook signature')
       const payload = parsePayload(body)
       const delivery: VerifiedWebhookDelivery<'github'> = {
         kind: 'github',
-        source: brandString<WebhookSourceId>(config.source),
-        deliveryId: brandString<WebhookDeliveryId>(deliveryId),
+        source: WebhookSourceId(config.source),
+        deliveryId: WebhookDeliveryId(deliveryId),
         event: { name: eventName, payload },
         receivedAt: Date.now(),
       }

@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
 import type { Agent, AgentOptions, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { type ReasoningEffortId, contentHasImage, createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
+import { ReasoningEffortId, contentHasImage, createUserMessage, errorChain } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
 import { SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { Session, SessionId, SessionEvent, UserMessage } from '@deepseek-ai/dsh-session'
@@ -36,9 +36,9 @@ import type { LifecycleEmitter } from './lifecycle.ts'
 import { ROOT_AGENT_NAME, SiblingNameReservations, agentAddress, joinAgentPath, parentAgentPath } from './names.ts'
 import type { SiblingNameReservation } from './names.ts'
 import type { SubagentCatalogEntry, SubagentIdentityProjection } from './projection-types.ts'
-import type { SubagentRunId } from './types.ts'
+import { SubagentRunId } from './types.ts'
 import type {
-  ContinuableCreateRequest, ContinuableCreateSpec, SubagentInterruptAuthority, SubagentCapacity,
+  ContinuableCreateRequest, ContinuableCreateSpec, SubagentInterruptAuthority,
   SubagentActivationSpec, SubagentActivation, SubagentMemberNames, SubagentStartRequest, SubagentRun,
   SubagentSendMessageOptions, SubagentResult, SubagentRunInfo, ResolvedSubagentStartRequest,
 } from './types.ts'
@@ -403,13 +403,12 @@ export class SubagentManager {
         established = activation
         const child = requireLocalActivation(activation).handle.agent
         const childHeader = child.session.header
-        const task = createAgentMessage(parent, agentAddress(this.pathOf(parent, ancestry.root), parent.id), spec.prompt)
         return await this.submitMaterialized(
           activation,
           spec.delivery !== 'caller'
-            ? withResultDeliveryGuidance([...task.content])
-            : [...task.content],
-          { source: task.source, signal, delivery: 'queue', authorize: () => { this.assertAdmitting(parent) } },
+            ? withResultDeliveryGuidance(spec.prompt)
+            : spec.prompt,
+          { source: { kind: 'user' }, signal, delivery: 'queue', authorize: () => { this.assertAdmitting(parent) } },
           ancestry.root,
           () => {
             this.assertAdmitting(parent)
@@ -788,18 +787,6 @@ export class SubagentManager {
     return this.closingRoots.has(root) ? root : undefined
   }
 
-  /**
-   * Observe the shared capacity of a live tree member.
-   * @param caller - exact live root or resident child selecting the tree.
-   * @returns occupied slots and the current configured limit, without reserving capacity.
-   */
-  capacityOf(caller: Agent): SubagentCapacity {
-    return {
-      running: this.rootPools.get(this.rootOf(caller))?.size ?? 0,
-      limit: this.maxActiveSubagents(),
-    }
-  }
-
   /** Share one capacity pool across every instance in a subagent tree. */
   private rootPool(parent: Agent): ActivationPool {
     let pool = this.rootPools.get(parent)
@@ -849,9 +836,7 @@ export class SubagentManager {
           child.session.append('subagent/descriptor', create.descriptor)
           appendDelegatedPolicyOverrides(child.session, create.delegatedPolicies)
           const workingDirectory = childCtx.get('workingDirectory')
-          if (workingDirectory === undefined) {
-            throw new SubagentError('local subagents require the working-directory service', 'WORKING_DIRECTORY_UNAVAILABLE')
-          }
+          if (workingDirectory === undefined) throw new Error('local subagents require the working-directory service')
           await workingDirectory.set(child, create.cwd, inputs.signal)
         }
         if (inputs.composition.agentPreset === undefined) await applyChildComposition(childCtx, create?.parent, inputs.composition)
@@ -872,9 +857,7 @@ export class SubagentManager {
         : await this.ownerCtx.agents.create({
           sessionId: childId,
           meta: create.meta,
-          ...(create.seed === undefined ? {} : {
-            seed: create.seed, parentSource: { sessionId: create.parent.id, endSeq: SessionLogOffset(create.seed.length) },
-          }),
+          ...(create.seed === undefined ? {} : { seed: create.seed }),
           inheritedEventCount: create.inheritedEventCount,
           agentOptions: inputs.agentOptions,
           signal: inputs.signal,
@@ -895,7 +878,7 @@ export class SubagentManager {
     const activation: Activation = {
       releaseSlot,
       childId,
-      runId: brandString<SubagentRunId>(randomUUID()),
+      runId: SubagentRunId(randomUUID()),
       provider,
       ...resource,
       root,
@@ -1233,16 +1216,7 @@ export class SubagentManager {
       using source = await this.observeContinuation(childId, signal)
       this.assertAdmitting(root)
       const ownEvents = source.events.slice(source.inheritedEventCount)
-      let descriptor: ReturnType<typeof foldSubagentDescriptor>
-      try {
-        descriptor = foldSubagentDescriptor(ownEvents)
-      } catch (error: unknown) {
-        throw new SubagentError(
-          `subagent "${childId}" has a corrupt continuation descriptor and cannot be resumed; choose a different target`,
-          'NOT_RESUMABLE',
-          { cause: error },
-        )
-      }
+      const descriptor = foldSubagentDescriptor(ownEvents)
       if (descriptor === undefined || descriptor.mode !== 'continuable') {
         throw new SubagentError(
           `subagent "${childId}" has no supported continuation state and cannot be resumed; choose a different target`,
@@ -1268,7 +1242,7 @@ export class SubagentManager {
             ...descriptor.agentProvider !== undefined ? { provider: descriptor.agentProvider } : {},
             ...descriptor.agentModel !== undefined ? { model: descriptor.agentModel } : {},
             ...descriptor.agentReasoningEffort !== undefined
-              ? { reasoningEffort: brandString<ReasoningEffortId>(descriptor.agentReasoningEffort) }
+              ? { reasoningEffort: ReasoningEffortId(descriptor.agentReasoningEffort) }
               : {},
           },
           composition: {

@@ -16,7 +16,7 @@ export interface AllowedSubagentModel {
 
 /** Settings fields stored for subagent model selection. */
 export interface SubagentModelSelectionSettings {
-  /** Whether model-facing child route selection is authorized; each delegation reads the saved value. */
+  /** Whether model-facing child route selection applies to new Sessions. */
   enabled: boolean
   /** Exact child routes offered to newly composed top-level Sessions. */
   allowedModels: AllowedSubagentModel[]

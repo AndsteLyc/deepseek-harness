@@ -193,7 +193,7 @@
   gap: 0;
 }
 
-.sectionHeader .wide.sectionLabelHidden {
+.sectionHeader:has(.searchExpanded) .sectionLabelHidden {
   margin-right: 0;
 }
 
@@ -205,7 +205,7 @@
   border: 0.5px solid var(--dsw-alias-border-l4);
   border-radius: var(--dsw-radius-md);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-caption);
 }
 
 .searchButton {

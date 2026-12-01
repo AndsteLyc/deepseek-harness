@@ -4,7 +4,4 @@ profile: headless
 composition: agent-instructions-budget
 recording: authored
 header:
-  class: agent-instructions-budget
-  pin: true
-  systemPromptSource: cordis-inspect-jsdoc
-  toolSchemasSource: text-turn
+  class: agent-instructions

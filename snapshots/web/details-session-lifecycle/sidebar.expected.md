@@ -64,8 +64,8 @@
   "columnTransition": "none",
   "expanded": true,
   "mode": "fullscreen",
-  "panelContentWidth": 1681,
-  "panelOuterWidth": 1681,
+  "panelContentWidth": 1680,
+  "panelOuterWidth": 1680,
   "coversViewport": true,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
@@ -197,8 +197,8 @@
   "columnTransition": "none",
   "expanded": true,
   "mode": "fullscreen",
-  "panelContentWidth": 1681,
-  "panelOuterWidth": 1681,
+  "panelContentWidth": 1680,
+  "panelOuterWidth": 1680,
   "coversViewport": true,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
@@ -229,7 +229,7 @@
 }
 ```
 
-## B restored: normal mode and expanded Files directory
+## B restored: normal mode and collapsed Files directory
 
 ```json
 {
@@ -249,9 +249,7 @@
   "panelOuterWidth": 756,
   "coversViewport": false,
   "resizeHandleWidth": 8,
-  "expandedDirectories": [
-    "workspace"
-  ],
+  "expandedDirectories": [],
   "panes": [
     {
       "active": true,
@@ -426,8 +424,8 @@
   "columnTransition": "none",
   "expanded": true,
   "mode": "fullscreen",
-  "panelContentWidth": 768,
-  "panelOuterWidth": 768,
+  "panelContentWidth": 767,
+  "panelOuterWidth": 767,
   "coversViewport": true,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],

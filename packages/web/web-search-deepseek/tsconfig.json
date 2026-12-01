@@ -8,6 +8,7 @@
     "src"
   ],
   "references": [
+    { "path": "../../llm/llm-deepseek" },
     {
       "path": "../../util/launch-environment"
     },
@@ -33,10 +34,10 @@
       "path": "../../credentials/credentials"
     },
     {
-      "path": "../../util/http-proxy"
+      "path": "../../credentials/deepseek-account"
     },
     {
-      "path": "../../account/deepseek-auth"
+      "path": "../../util/http-proxy"
     }
   ]
 }

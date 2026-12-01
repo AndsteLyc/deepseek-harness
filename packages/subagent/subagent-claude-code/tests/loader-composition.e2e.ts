@@ -79,22 +79,22 @@ describe('product-provider public Loader composition', () => {
       tools: [
         {
           name: 'subagent_codex',
-          parameterNames: ['description', 'name', 'prompt'],
+          parameterNames: ['cwd', 'description', 'name', 'prompt'],
           required: ['description', 'prompt'],
         },
         {
           name: 'subagent_claude_code',
-          parameterNames: ['description', 'name', 'prompt'],
+          parameterNames: ['cwd', 'description', 'name', 'prompt'],
           required: ['description', 'prompt'],
         },
         {
           name: 'subagent_claude_primary',
-          parameterNames: ['description', 'name', 'prompt'],
+          parameterNames: ['cwd', 'description', 'name', 'prompt'],
           required: ['description', 'prompt'],
         },
         {
           name: 'subagent_claude_secondary',
-          parameterNames: ['description', 'name', 'prompt'],
+          parameterNames: ['cwd', 'description', 'name', 'prompt'],
           required: ['description', 'prompt'],
         },
       ],

@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render } from '@testing-library/react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { ComposerBlock } from '../src/client/contract/composer-blocks.ts'
 import {
   KEY_BACKSPACE_COMMAND, KEY_DELETE_COMMAND, REDO_COMMAND, UNDO_COMMAND,
   $getRoot, $getSelection, $isRangeSelection, $nodesOfType,
@@ -17,7 +16,7 @@ import { $selectDetectSpan } from '../src/client/input/editor/span-map.ts'
 
 const quote = 'selected source text'
 
-function bench(composerBlock?: () => ComposerBlock | undefined) {
+function bench(quoteInsertionAllowed?: () => boolean) {
   const sink = vi.fn(() => Promise.resolve<SubmitOutcome>({ kind: 'success' }))
   const shell = new SessionInputShell({
     actx: {} as Context,
@@ -28,7 +27,7 @@ function bench(composerBlock?: () => ComposerBlock | undefined) {
       unsupportedNotice: () => 'unsupported',
     },
     quoteRemoveLabel: () => 'Remove quote',
-    ...(composerBlock === undefined ? {} : { composerBlock }),
+    ...(quoteInsertionAllowed === undefined ? {} : { quoteInsertionAllowed }),
   })
   return { shell, sink }
 }
@@ -39,13 +38,13 @@ function quoteKeys(shell: SessionInputShell): string[] {
 
 describe('QuoteNode composer lifecycle', () => {
   it('preserves the draft when its Session cannot accept an inserted quote', () => {
-    let block: ComposerBlock | undefined = { reason: 'Unavailable' }
-    const { shell } = bench(() => block)
+    let allowed = false
+    const { shell } = bench(() => allowed)
     shell.setDraft('base ')
     const before = shell.draftSnapshot
     expect(shell.insertQuote(quote)).toBe(false)
     expect(shell.draftSnapshot).toBe(before)
-    block = undefined
+    allowed = true
     expect(shell.insertQuote(quote)).toBe(true)
   })
 

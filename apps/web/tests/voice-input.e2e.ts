@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { stringifyEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { entryListSchema } from '@deepseek-ai/cordis-plugin-include'
+import yaml from 'js-yaml'
 import { composeEntries, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import type { SpeechInput, SpeechPreparationState, SpeechProviderId } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
@@ -38,10 +39,10 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records with an e
   // The borrowed Session includes the browser time-zone guidance in its recorded request.
   const plugins = config.plugins.map(plugin => plugin.id === 'time-context'
     ? { ...plugin, config: { ...plugin.config, includeTimeZone: true } } : plugin)
-  await writeFile(overlay, stringifyEntryYaml([
+  await writeFile(overlay, yaml.dump([
     { id: 'speech-to-text-sensevoice', disabled: true },
     { id: 'preset-standard', config: { ...config, plugins } },
-  ], { lineWidth: -1 }))
+  ], { schema: entryListSchema, lineWidth: -1 }))
   const prompt = fixtureUserPrompts(await readFile(fixture, 'utf8'))[0]!
   const prefix = 'Use the bash tool to '
   const scaffold = await launchWebScaffold({ profile: { packages: [{ dir: bundle, enabled: true }] },

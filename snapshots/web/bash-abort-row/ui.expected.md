@@ -1,6 +1,5 @@
 - banner:
   - navigation "Session hierarchy": "Run two shell commands: wait"
-  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

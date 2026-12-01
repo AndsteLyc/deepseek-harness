@@ -25,8 +25,6 @@ Browse the commands available in the current window and find them by action, Eng
 <a id="use-this-package"></a>
 ## Use this package
 
-Shortcut save feedback reuses the shared 16px Regular warning and circled-check glyphs.
-
 An editable hold command shows **Press one key** in its recorder. Press and release a function key or a single left or right modifier to save it. Use Escape to exit the recorder or Tab to move between its controls.
 
 The Web app bundle mounts this package together with `shortcuts`. The reference shows only registered commands and existing fixed input actions. Desktop shows the effective device keys; commands without a Web default show No shortcut. The Settings entry and Mod+/ open the same single dialog, titled “Keyboard shortcuts” in English and “快捷键” in Chinese. Its 480×600 CSS-pixel card shrinks to fit smaller windows; the header and search remain above an internally scrolling list. The search field receives focus on open without changing its border color. Automatic entry and return focus in the reference, recorder, and reset confirmation omit outlines, including returns after Escape and application close shortcuts. Containers remain outline-free, and Tab and directional navigation retain their visible focus indicators. The Settings entry follows Coding Tools and is labeled “Edit shortcuts”, with an “Open from anywhere” shortcut tooltip, and uses a filled button with the same standard radius as adjacent settings controls and no dropdown icon and reads the same effective binding for its tooltip and `aria-keyshortcuts`; both are absent without a binding.
@@ -46,8 +44,6 @@ Hover an application row to highlight its rounded surface and reveal the edit ic
 
 <details>
 <summary>Implementation internals — click to expand</summary>
-
-The search icon and empty query hint use the same foreground role; entered text keeps the primary text color.
 
 The General Settings entry and shell overlay share one declared interaction store. Catalog and configuration updates arrive through injected observable hooks; recording and persistence use injected service callbacks. The shared modal primitive owns top-layer Escape, Tab traversal, and restoration to the invoking control.
 

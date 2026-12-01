@@ -18,9 +18,6 @@
       "path": "../../api/session-controller/tsconfig.client.json"
     },
     {
-      "path": "../ui-session-status/tsconfig.client.json"
-    },
-    {
       "path": "../store"
     },
     {
@@ -36,7 +33,7 @@
       "path": "../ui-session"
     },
     {
-      "path": "../ui-workspace/tsconfig.client.json"
+      "path": "../ui-workspace"
     },
     {
       "path": "../ui-primitives"

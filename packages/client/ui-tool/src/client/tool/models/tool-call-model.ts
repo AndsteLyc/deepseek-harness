@@ -62,7 +62,6 @@ const TOOL_VARIANTS: Record<string, ToolRowVariant> = {
   edit: 'edit',
   apply_patch: 'edit',
   run_code: 'code',
-  cua_run_code: 'code',
   cordis_package_inspect: 'read',
   cordis_runtime_inspect: 'read',
   // The three run-control verbs take one package id and produce a receipt, so
@@ -95,7 +94,6 @@ const TOOL_TITLE_KEYS: Record<string, ToolTitleKey> = {
   schedule_edit: 'tool.title.editSchedule',
   schedule_delete: 'tool.title.deleteSchedule',
   schedule_update: 'tool.title.updateSchedule',
-  cordis_inspect: 'tool.title.inspect',
   cordis_inspect_list: 'tool.title.inspectProviders',
   cordis_inspect_query: 'tool.title.queryRuntime',
   cordis_inspect_self: 'tool.title.inspectPlugins',
@@ -111,7 +109,6 @@ const TOOL_TITLE_KEYS: Record<string, ToolTitleKey> = {
   subagent_fork: 'tool.title.subagentFork',
   list_agents: 'tool.title.listAgents',
   send_message: 'tool.title.sendMessage',
-  session_send_message: 'tool.title.sendMessage',
   interrupt_agent: 'tool.title.interruptAgent',
   job_list: 'tool.title.listJobs',
   job_output: 'tool.title.readJob',
@@ -205,26 +202,21 @@ function deriveAutoReviewDenial(block: ToolCallBlock): AutoReviewDenial | null {
 
 /**
  * Flatten a settled result's content blocks to display text: text blocks
- * verbatim, images through the supplied formatter, and other blocks
- * as pretty JSON. Empty failure content falls back to the structured error's
- * `name: code` line.
+ * verbatim, other block shapes as pretty JSON. Empty content on a failed call
+ * falls back to the structured error's `name: code` line.
  * @param node - the settled result node.
- * @param formatImage - Optional formatter for unvalidated image attachments; omission or undefined preserves image JSON.
  * @returns the flattened result text (may be empty).
  */
-export function resultText(node: ToolResultNode, formatImage?: (image: unknown) => string | undefined): string {
+export function resultText(node: ToolResultNode): string {
   const parts: string[] = []
   for (const block of node.content) {
     if (block.type === 'text') parts.push(block.text)
-    else {
-      const image = block.type === 'image' ? formatImage?.(block.attachment) : undefined
-      parts.push(image ?? JSON.stringify(block, null, 2))
-    }
+    else parts.push(JSON.stringify(block, null, 2))
   }
   if (parts.length === 0 && node.error !== undefined) {
     parts.push(`${node.error.name}: ${node.error.code}`)
   }
-  return parts.reduce((text, part, index) => text + (index === 0 || text.endsWith('\n') ? '' : '\n') + part, '')
+  return parts.join('\n')
 }
 
 function parseArgs(argsRaw: string): unknown {
@@ -375,13 +367,9 @@ export function formatToolBody(variant: ToolRowVariant, argsRaw: string): string
  * @param block - preparing call, dispatched call, or result from the snapshot.
  * @param cwd - session workspace root; workspace-rooted path summaries display relative to it.
  * @param home - host account home; a leftover POSIX home path displays as `~`.
- * @param formatImage - Optional image formatter; omission preserves image JSON.
  * @returns the row model.
  */
-export function toolRowModel(
-  toolName: string, block: ToolCallBlock, cwd?: string, home?: string,
-  formatImage?: (image: unknown) => string | undefined,
-): ToolRowModel {
+export function toolRowModel(toolName: string, block: ToolCallBlock, cwd?: string, home?: string): ToolRowModel {
   const variant = classifyTool(toolName)
   const titleKey = toolTitleKey(toolName)
   const done = 'kind' in block
@@ -415,7 +403,7 @@ export function toolRowModel(
   // The empty string is "no text" for both derived result fields: a settled
   // call with blank content has nothing to expand, and a blank first line
   // would erase the collapsed error row's summary slot.
-  const output = done ? (resultText(block, formatImage) || null) : null
+  const output = done ? (resultText(block) || null) : null
   const errorSummary = state === 'error' && output !== null ? firstLine(output) : null
   const bodyRaw = argsRaw === '' ? null : argsRaw
   return {

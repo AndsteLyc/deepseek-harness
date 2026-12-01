@@ -1,7 +1,5 @@
 import tsconfigPaths from 'vite-tsconfig-paths'
-import { configDefaults, defineConfig } from 'vitest/config'
-import WebSnapshotSequencer from './scripts/web-snapshot-sequencer.ts'
-import { webSnapshotProjects } from './scripts/web-snapshot-projects.ts'
+import { defineConfig } from 'vitest/config'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 
 // Web browser lane: real host entry points, built-client interaction snapshots,
@@ -11,8 +9,8 @@ import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 try {
   // Node >= 21.7 native; throws when the file does not exist.
   process.loadEnvFile(new URL('.env', import.meta.url).pathname)
-} catch (_missingEnvFile) {
-  // Without a root .env, tests read credentials from the process environment.
+} catch {
+  // No .env — fine, the environment may already carry the variables.
 }
 
 export default defineConfig({
@@ -25,18 +23,15 @@ export default defineConfig({
   ],
   test: {
     execArgv: vitestExecArgv,
-    // Serial, main, and sliced long-file projects; see scripts/web-snapshot-projects.ts.
-    projects: webSnapshotProjects([
+    include: [
       'apps/web/tests/**/*.e2e.ts',
       'apps/web/tests/**/*.snapshot.ts',
       'packages/experimental/inspector/tests/client-browser.e2e.ts',
-    ], configDefaults.exclude),
+    ],
     // Local and record runs stay serial. CI runs workspace-mutating HMR and
     // dynamic Cordis lifecycle coverage before parallelizing the remaining files.
     testTimeout: 180_000,
     hookTimeout: 120_000,
     fileParallelism: false,
-    // `--shard` splits CI's two web snapshot machines by file weight, not file count.
-    sequence: { sequencer: WebSnapshotSequencer },
   },
 })

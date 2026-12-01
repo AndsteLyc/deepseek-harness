@@ -2,7 +2,7 @@
 
 import type { AttachmentId, ImageVariantId } from './brand.ts'
 
-export type { AttachmentId, ImageVariantId } from './brand.ts'
+export type { AttachmentId } from './brand.ts'
 
 /** Raster image formats accepted by the version-one attachment path. */
 export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
@@ -140,14 +140,12 @@ export interface StoredImageAttachment {
 
 /** Deterministic request-image target selected by one exact model route for one attachment. */
 export interface ImageRequestTarget {
-  /** Maximum request width in pixels; byte-limit enforcement can produce a smaller image. */
+  /** Target width in pixels; a target above the source keeps the source width. */
   width: number
-  /** Maximum request height in pixels; byte-limit enforcement can produce a smaller image. */
+  /** Target height in pixels; a target above the source keeps the source height. */
   height: number
-  /** Hard encoded-byte limit before base64 expansion or Files API upload; successful results never exceed it. */
-  maxImageBytes: number
-  /** Preferred encoded-byte target, no greater than maxImageBytes; exceeding only this target does not reduce resolution. */
-  imageTargetBytes: number
+  /** Encoded-byte target before base64 expansion or Files API upload; the smallest quality-ladder output is kept when no quality fits. */
+  maxBytes: number
 }
 
 /** Cached request version derived from one provider-independent normalized attachment. */

@@ -38,14 +38,14 @@
 }
 
 @media (hover: hover) {
-  .tab:hover:not(:disabled) {
+  .tab:hover {
     background: transparent;
     color: var(--dsw-alias-label-primary);
   }
 }
 
 .tab[aria-selected='true'] {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tabs[data-size='sm'] {
@@ -58,9 +58,15 @@
   height: 30px;
 }
 
+.tabs[data-size='sm'] .tab[aria-selected='true'] {
+  font-weight: 500;
+}
+
 .tab:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
+  outline: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {

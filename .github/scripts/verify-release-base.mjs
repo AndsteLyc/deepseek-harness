@@ -12,11 +12,11 @@ import { fileURLToPath } from 'node:url'
 export function verifyReleaseBase(root) {
   const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim()
   const config = JSON.parse(readFileSync(resolve(root, '.github/fork-release.json'), 'utf8'))
-  if (!/^dsh-v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(config.upstreamTag)
+  if (!/^dsh-v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-rc\.(?:0|[1-9]\d*)$/u.test(config.upstreamTag)
     || !/^[0-9a-f]{40}$/.test(config.upstreamTree)
     || !Array.isArray(config.customPaths)
     || !config.customPaths.every(path => typeof path === 'string' && path.length > 0)) {
-    throw new Error('Invalid .github/fork-release.json: declare an official tag, its source tree, and customPaths')
+    throw new Error('Invalid .github/fork-release.json: declare an official RC tag, its source tree, and customPaths')
   }
   const commit = git('rev-parse', `refs/tags/${config.upstreamTag}^{commit}`)
   const tree = git('rev-parse', `refs/tags/${config.upstreamTag}^{tree}`)

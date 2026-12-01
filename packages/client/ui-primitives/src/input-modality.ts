@@ -13,7 +13,7 @@ export const INPUT_MODALITY_ATTRIBUTE = 'data-input-modality'
 
 const FOCUS_NAVIGATION = new Set(['Tab', 'Home', 'End', 'PageUp', 'PageDown'])
 
-let pointerType: string | null = null
+let pointer = false
 let pointerOwnsFocus = false
 let keyFocusOrigin: EventTarget | undefined
 
@@ -26,26 +26,18 @@ function publish(): void {
  * @returns True after pointer input; false after any key.
  */
 export function pointerModality(): boolean {
-  return pointerType !== null
-}
-
-/**
- * Whether the most recent pointer or keyboard input was touch.
- * @returns True after touch input until another pointer or key is used.
- */
-export function touchModality(): boolean {
-  return pointerType === 'touch'
+  return pointer
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pointerdown', (event) => {
-    pointerType = event.pointerType
+  window.addEventListener('pointerdown', () => {
+    pointer = true
     pointerOwnsFocus = true
     keyFocusOrigin = undefined
     publish()
   }, true)
   window.addEventListener('keydown', (event) => {
-    pointerType = null
+    pointer = false
     if (event.isComposing) {
       keyFocusOrigin = undefined
       return

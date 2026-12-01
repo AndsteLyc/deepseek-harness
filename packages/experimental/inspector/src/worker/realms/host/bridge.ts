@@ -30,7 +30,7 @@ export class HostInspectorSession {
       for (const listener of [...this.listeners]) {
         try {
           listener(rewritten)
-        } catch (_listenerFailed) {
+        } catch {
           // One domain subscriber cannot starve notifications for sibling domains.
         }
       }
@@ -75,7 +75,7 @@ export class HostInspectorSession {
     this.connected = false
     try {
       this.session.disconnect()
-    } catch (_alreadyDisconnected) {
+    } catch {
       // The underlying inspector session is already disconnected.
     }
   }
@@ -149,7 +149,7 @@ export class HostNotificationChannel<Event> {
       for (const listener of [...this.listeners]) {
         try {
           listener(event)
-        } catch (_listenerFailed) {
+        } catch {
           // One notification consumer cannot prevent delivery to its siblings.
         }
       }

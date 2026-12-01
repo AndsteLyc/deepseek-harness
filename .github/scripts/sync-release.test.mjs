@@ -135,14 +135,10 @@ test('leaves a clean fork unchanged when no newer official version exists', t =>
   assert.equal(readFileSync(join(f.root, '.github/fork-release.json'), 'utf8'), before)
 })
 
-test('keeps a pinned alpha until a newer RC is available', t => {
+test('rejects an Alpha baseline before attempting to sync', t => {
   const f = fixture(t, { baselineVersion: '0.2.3-alpha.2' })
   const baseline = preparedDeclaration(f)
-  f.release('0.2.3-alpha.3')
-  const unchanged = { changed: false, tag: baseline.upstreamTag, upstreamCommit: f.git('rev-parse', baseline.upstreamTag) }
-  assert.deepEqual(prepareRelease(f.root, { upstream: f.upstream }), unchanged)
-  f.release('0.2.2-rc.5')
-  assert.deepEqual(prepareRelease(f.root, { upstream: f.upstream }), unchanged)
+  assert.throws(() => prepareRelease(f.root, { upstream: f.upstream }), /declare an official RC tag/)
   assert.deepEqual(preparedDeclaration(f), baseline)
   assert.equal(f.git('status', '--porcelain'), '')
   assert.equal(f.git('rev-parse', 'HEAD'), f.head)

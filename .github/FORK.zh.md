@@ -4,7 +4,7 @@
 
 ## 官方发布版本
 
-当前官方基线的标签和源码树记录在 [fork-release.json](fork-release.json) 中。应用版本号与该官方版本一致。发布清单还记录 `upstreamTag`、`upstreamCommit` 和实际定制构建的提交，便于区分版本号相同的不同构建。
+官方 RC 基线的标签和源码树记录在 [fork-release.json](fork-release.json) 中。应用版本号与该官方版本一致。发布清单还记录 `upstreamTag`、`upstreamCommit` 和实际定制构建的提交，便于区分版本号相同的不同构建。
 
 `customPaths` 列出承载本 fork 定制的产品文件，以及跨基线调整时保留的既有封存记录。发布检查拒绝未声明的已跟踪或未跟踪改动、源码树发生变化的标签，以及不一致的应用版本号。fork 自己的 `.github` 目录保存自动化配置和本策略。
 

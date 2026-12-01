@@ -906,8 +906,6 @@ export interface StoredEntry {
   locale?: string | undefined
   /** Diagnostics label of who registered. */
   registrant?: string | undefined
-  /** Package name of the Loader entry that registered, absent outside a Loader entry. */
-  module?: string | undefined
 }
 
 /**
@@ -944,7 +942,6 @@ interface ErasedOptions {
    * against the per-declaration InjectParams tuples. */
   inject?: ((...args: any) => Record<string, unknown>) | undefined
   registrant?: string | undefined
-  module?: string | undefined
 }
 
 /**
@@ -1349,7 +1346,6 @@ export class SlotCore {
       ...(options.store !== undefined ? { store: options.store } : {}),
       ...(options.locale !== undefined ? { locale: options.locale } : {}),
       ...(options.registrant !== undefined ? { registrant: options.registrant } : {}),
-      ...(options.module !== undefined ? { module: options.module } : {}),
     }
     const next = [...rec.entries, entry]
     // Stable sorts: priority ascending for every kind, ties keep registration

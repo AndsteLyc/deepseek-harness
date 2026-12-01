@@ -37,8 +37,6 @@ With voice input enabled, open **Settings → General → Keyboard shortcuts** a
 
 -----
 
-Activation prompts use the shared modal description, so the heading and explanatory text form one group above the actions.
-
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

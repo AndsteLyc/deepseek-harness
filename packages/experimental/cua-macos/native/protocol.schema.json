@@ -168,8 +168,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             }
           },
           "required": [
@@ -234,8 +235,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "includeMenus": {
               "description": "Expand menu contents; omitted or false shows menu-bar entries only.",
@@ -289,8 +291,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "snapshotId": {
               "type": "string",
@@ -325,37 +328,6 @@
         },
         "method": {
           "type": "string",
-          "const": "getActionSchema"
-        },
-        "params": {
-          "type": "object",
-          "properties": {
-            "action": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "action"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "id",
-        "method",
-        "params"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "method": {
-          "type": "string",
           "const": "performAction"
         },
         "params": {
@@ -366,8 +338,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "snapshotId": {
               "type": "string",
@@ -454,8 +427,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "snapshotId": {
               "type": "string",
@@ -490,62 +464,6 @@
         },
         "method": {
           "type": "string",
-          "const": "toggleMouse"
-        },
-        "params": {
-          "type": "object",
-          "properties": {
-            "appHandle": {
-              "type": "string",
-              "minLength": 1
-            },
-            "windowId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "mouseButton": {
-              "type": "string",
-              "enum": [
-                "left",
-                "right",
-                "middle"
-              ]
-            },
-            "direction": {
-              "type": "string",
-              "enum": [
-                "down",
-                "up"
-              ]
-            },
-            "useSystemInput": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "appHandle",
-            "windowId",
-            "mouseButton",
-            "direction"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "id",
-        "method",
-        "params"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "method": {
-          "type": "string",
           "const": "mouseMove"
         },
         "params": {
@@ -558,8 +476,9 @@
                   "minLength": 1
                 },
                 "windowId": {
-                  "type": "string",
-                  "minLength": 1
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
                 },
                 "snapshotId": {
                   "type": "string",
@@ -570,7 +489,7 @@
                   "minLength": 1,
                   "description": "Opaque string defined by the platform provider, valid for at least the lifetime of one snapshot."
                 },
-                "useSystemInput": {
+                "useSystemPointer": {
                   "type": "boolean"
                 }
               },
@@ -589,8 +508,9 @@
                   "minLength": 1
                 },
                 "windowId": {
-                  "type": "string",
-                  "minLength": 1
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
                 },
                 "snapshotId": {
                   "type": "string",
@@ -604,7 +524,7 @@
                   "type": "number",
                   "minimum": 0
                 },
-                "useSystemInput": {
+                "useSystemPointer": {
                   "type": "boolean"
                 }
               },
@@ -646,8 +566,9 @@
                   "minLength": 1
                 },
                 "windowId": {
-                  "type": "string",
-                  "minLength": 1
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
                 },
                 "snapshotId": {
                   "type": "string",
@@ -673,11 +594,8 @@
                     "enum": [
                       "command",
                       "control",
-                      "ctrl",
                       "option",
-                      "alt",
                       "shift",
-                      "win",
                       "fn"
                     ]
                   }
@@ -699,9 +617,6 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
-                },
-                "useSystemInput": {
-                  "type": "boolean"
                 }
               },
               "required": [
@@ -719,8 +634,9 @@
                   "minLength": 1
                 },
                 "windowId": {
-                  "type": "string",
-                  "minLength": 1
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 4294967295
                 },
                 "snapshotId": {
                   "type": "string",
@@ -749,11 +665,8 @@
                     "enum": [
                       "command",
                       "control",
-                      "ctrl",
                       "option",
-                      "alt",
                       "shift",
-                      "win",
                       "fn"
                     ]
                   }
@@ -775,9 +688,6 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
-                },
-                "useSystemInput": {
-                  "type": "boolean"
                 }
               },
               "required": [
@@ -816,8 +726,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "snapshotId": {
               "type": "string",
@@ -900,8 +811,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "snapshotId": {
               "type": "string",
@@ -965,8 +877,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "text": {
               "type": "string"
@@ -1004,8 +917,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "text": {
               "type": "string"
@@ -1074,8 +988,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "key": {
               "type": "string",
@@ -1086,9 +1001,6 @@
               "items": {
                 "type": "string"
               }
-            },
-            "useSystemInput": {
-              "type": "boolean"
             }
           },
           "required": [
@@ -1123,8 +1035,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "key": {
               "type": "string",
@@ -1137,14 +1050,16 @@
                 "up"
               ]
             },
-            "useSystemInput": {
-              "type": "boolean"
+            "runId": {
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [
             "appHandle",
             "key",
-            "direction"
+            "direction",
+            "runId"
           ],
           "additionalProperties": false
         }
@@ -1174,8 +1089,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "snapshotId": {
               "type": "string",
@@ -1236,8 +1152,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             },
             "mouseButton": {
               "type": "string",
@@ -1254,11 +1171,8 @@
                 "enum": [
                   "command",
                   "control",
-                  "ctrl",
                   "option",
-                  "alt",
                   "shift",
-                  "win",
                   "fn"
                 ]
               }
@@ -1292,9 +1206,6 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 240
-            },
-            "useSystemInput": {
-              "type": "boolean"
             }
           },
           "required": [
@@ -1335,8 +1246,9 @@
               "minLength": 1
             },
             "windowId": {
-              "type": "string",
-              "minLength": 1
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 4294967295
             }
           },
           "required": [
@@ -1553,98 +1465,19 @@
         },
         "method": {
           "type": "string",
-          "const": "getHeldInputs"
-        },
-        "params": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "id",
-        "method",
-        "params"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "method": {
-          "type": "string",
-          "const": "releaseHeldInputs"
-        },
-        "params": {
-          "type": "object",
-          "properties": {},
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "id",
-        "method",
-        "params"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "method": {
-          "type": "string",
-          "const": "takeWindowActivity"
+          "const": "releaseHeldKeys"
         },
         "params": {
           "type": "object",
           "properties": {
-            "appHandle": {
-              "type": "string"
-            },
-            "observations": {
-              "type": "object",
-              "propertyNames": {
-                "type": "string"
-              },
-              "additionalProperties": {
-                "type": "string",
-                "pattern": "^[0-9]{1,20}$"
-              }
+            "runId": {
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [
-            "appHandle",
-            "observations"
+            "runId"
           ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "id",
-        "method",
-        "params"
-      ],
-      "additionalProperties": false
-    },
-    {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "method": {
-          "type": "string",
-          "const": "clearWindowActivity"
-        },
-        "params": {
-          "type": "object",
-          "properties": {},
           "additionalProperties": false
         }
       },

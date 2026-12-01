@@ -9,9 +9,6 @@
   ],
   "references": [
     {
-      "path": "../config"
-    },
-    {
       "path": "../../../vendor/cordis"
     },
     {
@@ -33,7 +30,10 @@
       "path": "../ui-settings-account"
     },
     {
-      "path": "../../account/deepseek-account"
+      "path": "../../credentials/deepseek-account"
+    },
+    {
+      "path": "../../host/webserver"
     },
     {
       "path": "../ui-renderer"

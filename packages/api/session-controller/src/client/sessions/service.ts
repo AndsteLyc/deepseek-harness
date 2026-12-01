@@ -15,9 +15,8 @@ import type { SessionFace } from '../contract/session.ts'
 import type {
   AgentContext, ISessions, SessionReference, SessionRetainInfo, SessionRetainOptions, SessionTarget,
 } from '../contract/sessions.ts'
-import type { SessionReferenceSource, SessionRetainFacet } from '../index.ts'
+import type { SessionReferenceSource } from '../index.ts'
 import { createScope, scopeIdentityOf, scopeOf as scopeTagOf } from '../scope.ts'
-import { EMPTY_RETAIN_INFO, heldFacets, shiftRetention } from './facets.ts'
 import { SessionManager } from './manager.ts'
 import type { SessionRemotes } from './remotes.ts'
 import type { SessionListPhase, SessionSearchResultItem, SessionProjectionSnapshot } from './manager.ts'
@@ -160,17 +159,13 @@ function incrementedTitle(title: string): string {
   return `${title} (1)`
 }
 
-/**
- * Drop what no remaining reference keeps: the connection when none keeps it, otherwise the older window pages
- * when no facet computes over them any longer.
- */
-function releaseConnectionWork(session: Session, before: SessionRetainInfo, after: SessionRetainInfo): void {
-  if ((before.connectionCount ?? 0) > 0 && after.connectionCount === undefined) {
-    void session.disconnect()
-    return
-  }
-  if (before.retainedFacets !== undefined && after.retainedFacets === undefined) session.bufferOlder()
+/** Source labels are dictionary keys, including names also present on Object.prototype. */
+function freezeRetainedBy(counts: Partial<Record<SessionReferenceSource, number>>): SessionRetainInfo['retainedBy'] {
+  Object.setPrototypeOf(counts, null)
+  return Object.freeze(counts)
 }
+
+const EMPTY_RETAIN_INFO: SessionRetainInfo = Object.freeze({ referenceCount: 0, retainedBy: freezeRetainedBy({}) })
 
 interface ScopeRecord {
   fiber: Fiber
@@ -304,14 +299,13 @@ export class ClientSessions implements ISessions {
   }
 
   retain(target: SessionTarget, options: SessionRetainOptions): SessionReference {
-    const { source, signal, facets } = options
-    const connected = options.connection !== false
+    const { source, signal } = options
     signal?.throwIfAborted()
     if (this.closed) throw new Error('Session Controller is disposed')
     const id = this.manager.resolveTarget(target)
-    const reference = this.retainScope(id, source, heldFacets(facets), connected)
+    const reference = this.retainScope(id, source)
     try {
-      reference.attachOpening(connected ? this.manager.get(id).open() : Promise.resolve(), signal)
+      reference.attachOpening(this.manager.get(id).open(), signal)
       return reference
     } catch (error) {
       reference.release()
@@ -523,7 +517,7 @@ export class ClientSessions implements ISessions {
    */
   retainAgentScope(id: SessionId): SessionReference {
     if (this.closed) throw new Error('Session Controller is disposed')
-    return this.retainScope(id, 'gateway', [], false)
+    return this.retainScope(id, 'gateway')
   }
 
   /**
@@ -565,25 +559,23 @@ export class ClientSessions implements ISessions {
     return this.scopes.get(id)?.binding
   }
 
-  private retainScope(
-    id: SessionId,
-    source: SessionReferenceSource,
-    facets: readonly SessionRetainFacet[],
-    connected: boolean,
-  ): ClientSessionReference {
+  private retainScope(id: SessionId, source: SessionReferenceSource): ClientSessionReference {
     const record = this.scopes.get(id) ?? this.materializeScope(id)
-    const use = { source, facets, connected }
-    record.retention = shiftRetention(record.retention, use, 1)
+    const previous = record.retention
+    record.retention = Object.freeze({
+      referenceCount: previous.referenceCount + 1,
+      retainedBy: freezeRetainedBy({ ...previous.retainedBy, [source]: (previous.retainedBy[source] ?? 0) + 1 }),
+    })
     const reference = new ClientSessionReference(id, record, () => {
       if (!record.live) return
-      const before = record.retention
-      record.retention = shiftRetention(before, use, -1)
-      if (record.retention.referenceCount === 0) {
-        this.retireScope(id, record)
-        return
-      }
-      this.publishRetention(id)
-      releaseConnectionWork(record.session, before, record.retention)
+      const count = record.retention.referenceCount - 1
+      const { [source]: sourceCount = 0, ...otherSources } = record.retention.retainedBy
+      const retainedBy = sourceCount > 1 ? { ...otherSources, [source]: sourceCount - 1 } : otherSources
+      record.retention = count === 0
+        ? EMPTY_RETAIN_INFO
+        : Object.freeze({ referenceCount: count, retainedBy: freezeRetainedBy(retainedBy) })
+      if (count === 0) this.retireScope(id, record)
+      else this.publishRetention(id)
     })
     if (this.list.getSnapshot().byId[id] === undefined && this.manager.subagentAddress(id) !== undefined) {
       this.projectList()

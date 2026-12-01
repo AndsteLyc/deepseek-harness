@@ -86,7 +86,7 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 5_000
 
 /**
  * Browser globals jsdom lacks that roster plugins touch at apply or mount:
- * layout components observe size, media queries, and font loading.
+ * client-hmr opens an `EventSource`; layout components observe size, media queries, and font loading.
  * Inert stand-ins, installed only where the global is absent.
  */
 const JSDOM_SHIMS: Readonly<Record<string, unknown>> = {
@@ -95,6 +95,10 @@ const JSDOM_SHIMS: Readonly<Record<string, unknown>> = {
     addListener() {},
     removeListener() {},
   }),
+  EventSource: class {
+    addEventListener(): void {}
+    close(): void {}
+  },
   ResizeObserver: class {
     observe(): void {}
     disconnect(): void {}
@@ -255,7 +259,7 @@ export class TestClient {
       mountPoint = resolveMountPoint(options.mount)
       release = sharedJsdomShims.acquire()
       const system = createInProcessModules(graphFromRoster(roster.rows), modules)
-      ctx.plugin(remoteProxiesPlugin(remoteNamespacesOf(modules, mock), mock) as Plugin)
+      ctx.plugin(remoteProxiesPlugin(remoteNamespacesOf(modules.values(), mock), mock) as Plugin)
       // The dropped remote-access row's Hooks: every action is allowed on every resource unless the spec fixes the answers.
       if (generated.includes(REMOTE_ACCESS_PACKAGE)) {
         ctx.plugin(options.access === undefined ? allowAllAccessPlugin : staticAccessPlugin(options.access))
@@ -278,7 +282,7 @@ export class TestClient {
     } catch (error) {
       try {
         await settle(() => ctx.fiber.dispose())
-      } catch (_disposeAfterBootFailed) {
+      } catch {
         // The boot failure is the error to report; a half-built tree failing to dispose adds nothing to it.
       } finally {
         restore()

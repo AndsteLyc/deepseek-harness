@@ -1,7 +1,6 @@
 // Office toolview links target the input, not the temporary output. Rows show the
 // result's text blocks; rendered page images reach the model but are not displayed.
 
-import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import { IconBrowseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { Context } from '@deepseek-ai/cordis'
 import { toolFileInject } from '../file-menu.ts'
@@ -27,7 +26,7 @@ export function OfficeRow({
   const row = toolRowModel(toolName, block, cwd, home)
   // Image blocks flatten to JSON attachment references, so a settled result with only images shows no body.
   const output = 'kind' in block
-    ? extractTextContent(block.content, { separator: '\n' }) || null
+    ? block.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n') || null
     : row.output
   const path = office.filePath
   return (

@@ -5,6 +5,4 @@ composition: sdk-desktop
 # The full SDK runtime captures the Session against a controlled model endpoint.
 recording: authored
 header:
-  class: sdk-manual-compact
-  pin: true
-  promptChanges: 1
+  class: sdk-desktop

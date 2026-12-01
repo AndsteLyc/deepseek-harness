@@ -505,7 +505,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
               disabled={busy !== null}
               onClick={() => { setMinimized(current => !current) }}
             >
-              {minimized ? <IconChevronUpOutlineRegular size={18} /> : <IconChevronDownOutlineRegular size={18} />}
+              {minimized ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
             </button>
             <button
               type="button" className={css.iconButton}
@@ -513,7 +513,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
               title={t(pending.dismissal === 'hide' ? 'nav.close' : 'nav.cancel')}
               disabled={busy !== null} onClick={dismissFlow}
             >
-              <IconCloseOutlineRegular size={15} />
+              <IconCloseOutlineRegular />
             </button>
           </div>
         </header>

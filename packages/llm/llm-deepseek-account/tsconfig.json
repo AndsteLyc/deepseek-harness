@@ -21,7 +21,7 @@
       "path": "../../util/launch-environment"
     },
     {
-      "path": "../../account/deepseek-account"
+      "path": "../../credentials/deepseek-account"
     },
     {
       "path": "../../../vendor/loader"
@@ -31,12 +31,6 @@
     },
     {
       "path": "../../../vendor/schemastery"
-    },
-    {
-      "path": "../../core/agent"
-    },
-    {
-      "path": "../../account/deepseek-auth"
     }
   ]
 }

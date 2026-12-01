@@ -8,6 +8,10 @@
     "src"
   ],
   "references": [
+    { "path": "../../llm/llm-deepseek" },
+    {
+      "path": "../../util/launch-environment"
+    },
     {
       "path": "../../../vendor/cosmokit"
     },
@@ -30,13 +34,22 @@
       "path": "../../credentials/credentials"
     },
     {
+      "path": "../../credentials/deepseek-account"
+    },
+    {
       "path": "../../util/http-proxy"
+    },
+    {
+      "path": "../../../vendor/loader"
     },
     {
       "path": "../../llm/llm"
     },
     {
-      "path": "../../account/deepseek-auth"
+      "path": "../../llm/llm-deepseek-api-key"
+    },
+    {
+      "path": "../../llm/llm-deepseek-account"
     }
   ]
 }
