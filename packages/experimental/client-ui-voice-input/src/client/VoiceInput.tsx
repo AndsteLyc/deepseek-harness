@@ -202,7 +202,8 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange,
     <Button type="button" className={css.roundButton} size="sm" aria-label={t(pending ? 'discard' : 'cancel')}
       onClick={cancel}><IconCloseOutlineRegular size={14} /></Button>
     {phase === 'recording' ? <Waveform recording={current.current?.capture} label={t('recording')} />
-      : <span className={css.activityMessage} role="status" title={pending || message}>
+      : <span ref={phase === 'feedback' && pending === '' ? anchor : undefined}
+        className={css.activityMessage} role="status" title={pending || message}>
         {(phase === 'requesting' || phase === 'transcribing') && <StateDot state="ongoing" />}
         {phase === 'feedback' ? message : t(phase === 'requesting' ? 'requesting'
           : provider?.preparation.phase === 'waking' ? 'wakingShort' : 'transcribingShort')}</span>}

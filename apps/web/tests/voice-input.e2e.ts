@@ -232,7 +232,7 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records with an e
   const sendBox = await page.getByRole('button', { name: 'Send message', exact: true }).boundingBox()
   expect(micBox!.x).toBeGreaterThan(modelBox!.x)
   expect(micBox!.x).toBeLessThan(sendBox!.x)
-  const holdKey = 'ControlLeft'
+  const holdKey = 'F1'
   await openSettings(page, 'en')
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
   await settings.getByRole('button', { name: 'General', exact: true }).click()
@@ -281,9 +281,23 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records with an e
   expect(await input.innerText()).toBe(prefix)
   expect(recognize).not.toHaveBeenCalled()
 
+  recognize.mockResolvedValueOnce({ text: '', audioSeconds: 1, inferenceSeconds: 0.1 })
   await page.keyboard.down(holdKey)
   try {
     await stop.waitFor()
+    // Give the fake microphone real time to produce audio before release.
+    await page.waitForTimeout(300)
+  } finally {
+    await page.keyboard.up(holdKey)
+  }
+  const emptyFeedback = page.getByRole('status').filter({ hasText: 'No speech recognized' })
+  await emptyFeedback.waitFor()
+  expect(await input.innerText()).toBe(prefix)
+  expect(recognize).toHaveBeenCalledOnce()
+
+  await page.keyboard.down(holdKey)
+  try {
+    await stop.waitFor({ timeout: 5000 })
     expect(await page.evaluate(() => (window as Window & { voiceTestStreams?: MediaStream[] }).voiceTestStreams!
       .at(-1)!.getAudioTracks()[0]!.getSettings().deviceId)).toBe(selectedDevice.deviceId)
     await compareOrRefreshGolden(recordingExpected,
@@ -295,7 +309,7 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records with an e
     await page.keyboard.up(holdKey)
   }
   await expect.poll(() => input.innerText()).toBe(prompt)
-  expect(recognize).toHaveBeenCalledOnce()
+  expect(recognize).toHaveBeenCalledTimes(2)
   expect(messages).toBe(0)
   await compareOrRefreshGolden(expected, await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd), webSnapshotMode())
   const settled = scaffold.whenTurnSettled()
@@ -348,7 +362,7 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records with an e
   expect(await stop.count()).toBe(0)
   await compareOrRefreshGolden(interruptedExpected,
     await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd), webSnapshotMode())
-  expect(recognize).toHaveBeenCalledOnce()
+  expect(recognize).toHaveBeenCalledTimes(2)
   await page.getByRole('button', { name: 'Record again', exact: true }).click()
   await stop.waitFor()
   await page.keyboard.press('Escape')
