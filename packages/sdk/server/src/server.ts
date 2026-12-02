@@ -13,7 +13,7 @@ import { SdkUserQuestionBridge } from './user-questions.ts'
 import { queryCommand } from './query-input.ts'
 import { queryCommandImages, queryContent } from './query-content.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle, ModelSelection } from '@deepseek-ai/dsh-agent'
 import { admitEncodedImages, type EncodedImageAttachment, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { createUserMessage, ReasoningEffortId, type ContentBlock, type LlmRuntime } from '@deepseek-ai/dsh-llm'
 import type { SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
@@ -581,11 +581,12 @@ export class HarnessSdkJsonRpcServer {
       // The initialized route replaces the restored Session's model selection.
       setup: (_agentCtx, agent) => {
         const previous = agent.model.current()
-        const selection = { ...agentOptions }
-        if (selection.reasoningEffort === undefined && previous !== undefined
-          && previous.provider === selection.provider && previous.model === selection.model
-          && previous.reasoningEffort !== undefined) {
-          selection.reasoningEffort = previous.reasoningEffort
+        const selection: ModelSelection = { ...agentOptions }
+        if (previous?.provider === selection.provider && previous.model === selection.model) {
+          if (selection.reasoningEffort === undefined && previous.reasoningEffort !== undefined) {
+            selection.reasoningEffort = previous.reasoningEffort
+          }
+          if (previous.serviceTier !== undefined) selection.serviceTier = previous.serviceTier
         }
         agent.model.select(selection)
       },

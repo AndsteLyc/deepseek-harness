@@ -28,6 +28,7 @@ import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
 import { ModelSelect } from './ModelSelect.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type ModelKey } from './locales.ts'
+import { retainedServiceTier } from './catalog.ts'
 import { orderModelProviders } from './provider-order.ts'
 
 export { ModelDirectory } from './directory.ts'
@@ -93,6 +94,7 @@ function selectionOf(state: ModelDirectoryState, id: string): ModelSelection | u
       return {
         provider: group.id,
         model: model.id,
+        ...retainedServiceTier(state.current, model),
         ...reasoningEffort === undefined ? {} : { reasoningEffort },
       }
     }
@@ -186,8 +188,8 @@ export function apply(ctx: ClientContext): void {
             if (available) directory.load().catch(() => { /* surfaced on the store */ })
           },
           resolveText: text => ctx.locale.resolveText(text),
-          select: (selection: ModelSelection) => available
-            ? directory.select(selection)
+          select: request => available
+            ? directory.select(request)
             : Promise.resolve(undefined),
         }
       },

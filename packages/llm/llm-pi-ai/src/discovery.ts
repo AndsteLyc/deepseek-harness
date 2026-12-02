@@ -23,7 +23,7 @@
  * @module dsh-llm-pi-ai/discovery
  */
 
-import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@deepseek-ai/dsh-llm'
+import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey, ServiceTierId, type LlmServiceTierInfo } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { catalogModels } from './catalog.ts'
@@ -93,6 +93,25 @@ interface ListingEntry {
   maxTokens?: unknown
   limit?: ListingLimit | null
   top_provider?: ListingTopProvider | null
+  service_tiers?: unknown
+}
+
+type ListedModel = LlmDiscoveredModel & { serviceTiers?: readonly LlmServiceTierInfo[] }
+
+/** Keep the first labeled occurrence of each usable provider tier, in wire order. */
+function listedServiceTiers(raw: unknown): LlmServiceTierInfo[] {
+  const tiers = new Map<string, LlmServiceTierInfo>()
+  if (Array.isArray(raw)) {
+    const values: readonly unknown[] = raw
+    for (const value of values) {
+      if (typeof value !== 'object' || value === null || !('id' in value) || !('name' in value)) continue
+      const { id, name } = value
+      if (typeof id === 'string' && id.trim() && typeof name === 'string' && name.trim() && !tiers.has(id)) {
+        tiers.set(id, { id: ServiceTierId(id), name })
+      }
+    }
+  }
+  return [...tiers.values()]
 }
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
@@ -188,7 +207,7 @@ async function readBounded(response: Response, url: string): Promise<string> {
  * a working endpoint's catalog. Missing names fall back to the adopted id so
  * the Web form receives a complete human-readable row.
  */
-function readListing(body: unknown): LlmDiscoveredModel[] {
+function readListing(body: unknown, responses: boolean): ListedModel[] {
   const listing = body as { data?: unknown; models?: unknown } | null
   const data = listing?.data
   let listed: { readonly key?: string; readonly raw: unknown }[]
@@ -208,7 +227,7 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       .filter(([, raw]) => raw !== null && typeof raw === 'object' && !Array.isArray(raw))
       .map(([key, raw]) => ({ key, raw }))
   }
-  const models: LlmDiscoveredModel[] = []
+  const models: ListedModel[] = []
   for (const { key, raw } of listed) {
     const entry = raw as ListingEntry | null
     const id = label(key, entry?.id)
@@ -229,9 +248,11 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.limit?.output,
       entry?.top_provider?.max_completion_tokens,
     )
+    const serviceTiers = responses ? listedServiceTiers(entry?.service_tiers) : []
     models.push({
       id,
       name,
+      ...serviceTiers.length > 0 ? { serviceTiers } : {},
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
     })
@@ -322,7 +343,7 @@ export interface StoredModelDiscoveryProfile {
 export async function discoverModels(
   request: LlmModelDiscoveryOperation,
   storedProfile?: () => StoredModelDiscoveryProfile | undefined,
-): Promise<readonly LlmDiscoveredModel[]> {
+): Promise<readonly ListedModel[]> {
   // A catalog route already has its answer, and a better one: the installed
   // entries carry context windows and output caps no listing endpoint reports.
   if (request.provider !== undefined) {
@@ -391,6 +412,7 @@ export async function discoverModels(
     throw new LlmError(`could not reach ${url}`, 'DISCOVERY_FAILED', { cause: error })
   }
   if (!response.ok) {
+    await response.body?.cancel()
     throw new LlmError(
       `${url} answered ${response.status}${response.status === 401 || response.status === 403 ? '; check the API key' : ''}`,
       'DISCOVERY_FAILED',
@@ -414,5 +436,5 @@ export async function discoverModels(
   } catch (error: unknown) {
     throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
   }
-  return api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body)
+  return api === 'google-generative-ai' ? readGeminiListing(body) : readListing(body, api === 'openai-responses')
 }

@@ -92,6 +92,8 @@ export interface ModelSelection {
   readonly provider: string
   readonly model: string
   readonly reasoningEffort?: string
+  /** Explicit Session tier from the selected model's catalog. */
+  readonly serviceTier?: string
 }
 
 /** One adapter-owned reasoning effort for an exact model route. */
@@ -113,6 +115,8 @@ export interface ModelCatalogModel {
   readonly name: string
   readonly description?: string
   readonly reasoning?: ModelReasoning
+  /** Selectable service tiers advertised by the provider for this model. */
+  readonly serviceTiers?: readonly { readonly id: string; readonly name: string }[]
   /** Provider-authored label shown beside the name; display data only. */
   readonly badge?: LlmModelBadge
 }
@@ -287,6 +291,8 @@ export interface SessionCreateValue {
 /** Session model-selection request. */
 export interface SessionSelectModelRequest extends ModelSelection {
   readonly sessionId: SessionId
+  /** Apply this choice without saving the route or reasoning effort as a deployment default. */
+  readonly sessionOnly?: true
 }
 
 /** Accepted model selection after Host resolution. */

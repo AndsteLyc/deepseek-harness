@@ -1,7 +1,6 @@
 /** Composer model selection injection and inline label extension. */
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
-import type { ModelCatalogModel, ModelProviderGroup } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelCatalogModel, ModelProviderGroup, SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelDirectoryState } from './directory.ts'
 
@@ -71,9 +70,9 @@ export interface ModelSelectInjected {
    */
   resolveText: (text: NonNullable<ModelCatalogModel['badge']>['text']) => string
   /**
-   * Select a complete provider/model/reasoning selection.
-   * @param selection - model selection and optional adapter-owned effort.
+   * Select the model, reasoning effort, and service tier.
+   * @param request - selection and optional Session-only persistence scope.
    * @returns the Host outcome, or undefined when this Session cannot select a model.
    */
-  select: (selection: ModelSelection) => Promise<RemoteResult<void> | undefined>
+  select: (request: Omit<SessionSelectModelRequest, 'sessionId'>) => Promise<RemoteResult<void> | undefined>
 }

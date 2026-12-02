@@ -1415,6 +1415,7 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
               defaultMaxTokens: 64_000,
               reasoningEfforts: ['off', 'max'],
               defaultReasoningEffort: 'max',
+              serviceTiers: [{ id: 'priority', name: 'Fast' }],
               systemPromptUpdate: 'in-history',
               toolUpdate: 'addition-only',
             },
@@ -1438,6 +1439,7 @@ describe('installLlmReplay (through the real LlmRuntime)', () => {
       context: { contextWindow: 128_000 },
       inputModalities: ['text', 'image'],
       defaultMaxTokens: 64_000,
+      serviceTiers: [{ id: 'priority', name: 'Fast' }],
       reasoning: {
         efforts: [{ id: 'off', name: 'off' }, { id: 'max', name: 'max' }],
         defaultEffort: 'max',

@@ -74,3 +74,15 @@ export type ReasoningEffortId = Branded<'ReasoningEffortId'>
 export function ReasoningEffortId(id: string): ReasoningEffortId {
   return brandString<ReasoningEffortId>(id)
 }
+
+/** Adapter-owned identifier for a model's selectable service tier. */
+export type ServiceTierId = Branded<'ServiceTierId'>
+
+/**
+ * Brand a provider's service tier identifier.
+ * @param id - identifier advertised for an exact model.
+ * @returns the same string with the service-tier brand.
+ */
+export function ServiceTierId(id: string): ServiceTierId {
+  return brandString<ServiceTierId>(id)
+}

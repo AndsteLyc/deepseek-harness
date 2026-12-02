@@ -42,7 +42,9 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
           listedModel('long', LONG_NAME, { text: 'Preview', tone: 'future-tone' }),
           listedModel('invalid-badge', 'Invalid badge model', { text: { en: 'New', zh: '\u200b' } }),
         ] },
-        { id: 'external', name: 'External', models: [{ id: 'deepseek-flash', name: NAME }] },
+        { id: 'external', name: 'External', models: [{ id: 'deepseek-flash', name: NAME,
+          reasoningEfforts: ['high'], defaultReasoningEffort: 'high', serviceTiers: [{ id: 'priority', name: 'Fast' }],
+        }] },
       ],
     })
     browser = await chromium.launch()
@@ -180,6 +182,38 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
       await page.keyboard.press('Escape')
       await page.setViewportSize({ width: 1440, height: 900 })
     }
+    expect(tripwire.pageErrors).toEqual([])
+  })
+
+  it('shows the exact route’s speed choices and restores the Session tier after reloading', async () => {
+    const trigger = page.getByRole('button', { name: /^选择模型/ })
+    await trigger.click()
+    expect(await page.getByRole('menuitem', { name: /^速率/ }).count()).toBe(0)
+    await page.getByRole('menuitem', { name: /^模型/ }).click()
+    await page.getByRole('group', { name: 'External', exact: true }).getByRole('menuitemradio', { name: NAME }).click()
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    await trigger.click()
+    const speed = page.getByRole('menuitem', { name: /^速率/ })
+    expect(await speed.evaluate(row => row.previousElementSibling?.textContent)).toMatch(/^推理等级/)
+    expect(await speed.textContent()).toBe('速率跟随默认')
+    await speed.click()
+    const choices = page.getByRole('menuitemradio')
+    expect(await choices.allTextContents()).toEqual(['跟随默认', '快速（Fast）'])
+    await page.getByRole('menuitemradio', { name: '快速（Fast）', exact: true }).click()
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    await page.reload()
+    await trigger.click()
+    await expect.poll(() => speed.textContent()).toBe('速率快速（Fast）')
+    await speed.click()
+    const fast = page.getByRole('menuitemradio', { name: '快速（Fast）', checked: true })
+    await fast.waitFor()
+    await fast.press('Escape')
+    expect(await speed.evaluate(row => row === document.activeElement)).toBe(true)
+    await speed.click()
+    await page.getByRole('menuitemradio', { name: '跟随默认' }).click()
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    await trigger.click()
+    await expect.poll(() => speed.textContent()).toBe('速率跟随默认')
     expect(tripwire.pageErrors).toEqual([])
   })
 })

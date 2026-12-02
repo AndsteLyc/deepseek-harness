@@ -206,6 +206,81 @@ describe('ModelSelect catalog badges', () => {
   })
 })
 
+describe('ModelSelect speed', () => {
+  const route = { provider: 'gateway', model: 'one' }
+  const serviceTiers = [
+    { id: 'priority', name: 'Fast' }, { id: 'ultra', name: 'Ultrafast' }, { id: 'night', name: 'Night shift' },
+  ]
+  const groups = [{ id: route.provider, name: 'Gateway', models: [
+    { id: 'one', name: 'One', reasoning, serviceTiers },
+    { id: 'two', name: 'Two', serviceTiers: [serviceTiers[0]!] },
+    { id: 'three', name: 'Three', serviceTiers: [] },
+  ] }]
+
+  function mount(current: ModelSelection) {
+    const directory = createSnapshotStore(state({ groups, current }))
+    const select = vi.fn(async (request: Parameters<ComponentProps<typeof ModelSelect>['select']>[0]) => {
+      const { sessionOnly: _scope, ...selection } = request
+      directory.set(state({ groups, current: selection }))
+      return { ok: true as const, value: undefined }
+    })
+    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory}
+      load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
+    return { trigger: screen.getByRole('button', { name: /^选择模型/ }), select }
+  }
+
+  it('places speed after effort, localizes advertised options, and returns focus to the speed row', () => {
+    const { trigger, select } = mount({ ...route, reasoningEffort: 'high' })
+    fireEvent.click(trigger)
+    expect(screen.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['模型One', '推理等级High', '速率跟随默认'])
+    fireEvent.click(screen.getByRole('menuitem', { name: /速率/ }))
+    const rows = screen.getAllByRole('menuitemradio')
+    expect(rows.map(row => row.textContent)).toEqual(['跟随默认', '快速（Fast）', '极速（Ultrafast）', 'Night shift'])
+    expect(rows[0]!.getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(rows[0])
+    fireEvent.keyDown(rows[0]!, { key: 'Escape' })
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /速率/ }))
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('applies speed to this session, keeps it across effort changes, and clears it for the provider default', async () => {
+    const { trigger, select } = mount({ ...route, reasoningEffort: 'high' })
+    const pick = async (setting: RegExp, choice: string) => {
+      fireEvent.click(trigger)
+      fireEvent.click(screen.getByRole('menuitem', { name: setting }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: choice }))
+      await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
+    }
+    await pick(/速率/, '快速（Fast）')
+    expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'high', serviceTier: 'priority', sessionOnly: true })
+    await pick(/推理等级/, 'Max')
+    expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'max', serviceTier: 'priority' })
+    await pick(/速率.*快速/, '跟随默认')
+    expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'max', sessionOnly: true })
+  })
+
+  it('carries speed only to a target advertising the same tier and hides the row for an empty catalog of tiers', async () => {
+    const { trigger, select } = mount({ ...route, serviceTier: 'priority' })
+    for (const [name, model, tier] of [['Two', 'two', { serviceTier: 'priority' }], ['Three', 'three', {}]] as const) {
+      fireEvent.click(trigger)
+      fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name }))
+      await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
+      expect(select).toHaveBeenLastCalledWith({ provider: route.provider, model, ...tier })
+      if (model === 'two') {
+        fireEvent.click(trigger)
+        fireEvent.click(screen.getByRole('menuitem', { name: /速率.*快速/ }))
+        expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['跟随默认', '快速（Fast）'])
+        fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true })
+        expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /速率/ }))
+        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+      }
+    }
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('menuitem', { name: /速率/ })).toBeNull()
+  })
+})
+
 describe('ModelSelect reasoning effort', () => {
   it('renders effort names without descriptions and submits the effort as part of the session selection', async () => {
     const directory = createSnapshotStore<ModelDirectoryState>(state())

@@ -836,6 +836,14 @@ export class LlmRuntime extends TypertRemoteService {
         'INVALID_MODEL_INFO',
       )
     }
+    const tierIds = new Set<string>()
+    const serviceTiers = resolved.serviceTiers?.map(({ id, name }) => {
+      if (!id.trim() || !name.trim() || tierIds.has(id)) {
+        throw new LlmError(`adapter returned invalid or duplicate service tiers for provider "${provider}" model "${model}"`, 'INVALID_MODEL_INFO')
+      }
+      tierIds.add(id)
+      return { id, name }
+    })
     const defaultMaxTokens = resolved.defaultMaxTokens
     if (defaultMaxTokens !== undefined
       && (!Number.isSafeInteger(defaultMaxTokens) || defaultMaxTokens <= 0)) {
@@ -852,6 +860,7 @@ export class LlmRuntime extends TypertRemoteService {
       ...inputModalities === undefined ? {} : { inputModalities },
       ...context === undefined ? {} : { context: { contextWindow: context.contextWindow } },
       ...defaultMaxTokens === undefined ? {} : { defaultMaxTokens },
+      ...serviceTiers?.length ? { serviceTiers } : {},
       ...resolved.systemPromptUpdate === undefined ? {} : { systemPromptUpdate: resolved.systemPromptUpdate },
       ...resolved.toolUpdate === undefined ? {} : { toolUpdate: resolved.toolUpdate },
     }
@@ -931,6 +940,12 @@ export class LlmRuntime extends TypertRemoteService {
     const defaulted = config.maxTokens === undefined && info.defaultMaxTokens !== undefined
       ? { ...config, maxTokens: info.defaultMaxTokens }
       : config
+    if (defaulted.serviceTier !== undefined && !info.serviceTiers?.some(tier => tier.id === defaulted.serviceTier)) {
+      throw new LlmError(
+        `provider "${config.provider}" model "${config.model}" does not support service tier "${defaulted.serviceTier}"`,
+        'UNSUPPORTED_SERVICE_TIER',
+      )
+    }
     const reasoning = info.reasoning
     const requested = defaulted.reasoningEffort
     let resolvedConfig = defaulted

@@ -29,6 +29,9 @@
 /configure-models/advanced-configuration/deepseek-account-models:
   en: fc09d02a89b211a7
   zh: e0f23a8912a24178
+/configure-models/advanced-configuration/speed:
+  en: 0f81bc830957ec14
+  zh: 34feefb954cf5462
 /configure-models/advanced-configuration/reasoning-effort:
   en: f2ffb493997dcc72
   zh: dee9238f072e53ad

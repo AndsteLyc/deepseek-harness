@@ -7,7 +7,7 @@ import {
   type AgentOptions,
   type ModelSelection,
 } from '@deepseek-ai/dsh-agent'
-import { createUserMessage, ReasoningEffortId, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ReasoningEffortId, ServiceTierId, type UserMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { Session, SessionId, type EpochHeader } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { AgentModel, modelSelectionProjectionDefinition } from '../src/model-selection.ts'
@@ -93,11 +93,12 @@ describe('Session model selection', () => {
   it('retires only a matching pending selection and reconstructs it from the log', async () => {
     const h = await harness()
     h.header(INITIAL)
-    const selected = { provider: 'beta', model: 'b1', reasoningEffort: ReasoningEffortId('high') }
+    const selected = { provider: 'beta', model: 'b1', reasoningEffort: ReasoningEffortId('high'), serviceTier: ServiceTierId('fast') }
     h.record(selected)
     for (const config of [
       { ...selected, provider: 'other' },
       { ...selected, model: 'other' },
+      { ...selected, serviceTier: ServiceTierId('other') },
       { ...selected, reasoningEffort: ReasoningEffortId('low') },
     ]) {
       h.header(config)

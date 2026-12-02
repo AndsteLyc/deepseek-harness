@@ -235,7 +235,11 @@ export function apply(ctx: Context, config: Config): void {
   // through `ctx` per call, so they stay correct across the collection rebuilds
   // a configuration change causes, and a sign-in survives one.
   const auth = { credentials: credentialStoreFrom(ctx), authContext: authContextFrom(ctx) }
+  const catalogLifetime = new AbortController()
+  ctx.effect(() => () => catalogLifetime.abort(), 'llm-pi-ai: service tier discovery')
   const adapter = new PiAiAdapter({
+    catalogLifetime: catalogLifetime.signal,
+    onCatalogFailure: (provider, code) => ctx.logger.warn(`llm-pi-ai: service tiers unavailable for "${provider}" (${code})`),
     profiles,
     resolveApiKey,
     auth,

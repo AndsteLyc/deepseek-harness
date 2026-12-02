@@ -8,7 +8,7 @@
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import LlmRuntime, { createUserMessage, LlmError, ReasoningEffortId  } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createUserMessage, LlmError, ReasoningEffortId, ServiceTierId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelReasoningInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import SessionStore, { Session, SessionId, foldRequestHeader } from '@deepseek-ai/dsh-session'
@@ -267,6 +267,42 @@ describe('request stability across the loop', () => {
       expect(resumedHeaders.at(-1)?.data.header.config.reasoningEffort).toBe(effort)
       expect(resumedHeaders.at(-1)?.data.reason).toBe('resume')
     }
+  })
+
+  it('keeps tier and reasoning choices independent across Sessions, resume, and return to default', async () => {
+    const fast = ServiceTierId('fast')
+    const high = ReasoningEffortId('high')
+    const low = ReasoningEffortId('low')
+    const route = { provider: 'mock', model: 'mock' }
+    const adapter = new class extends MockAdapter {
+      override async resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        return { ...await super.resolveModel(provider, model), serviceTiers: [{ id: fast, name: 'Fast' }] }
+      }
+    }(Array.from({ length: 4 }, () => textResponse('ok')), {
+      efforts: [{ id: high, name: 'High' }, { id: low, name: 'Low' }],
+    })
+    const ctx = await harness(adapter)
+    const first = await ctx.agentLoop.create(SessionId('speed-a'), route)
+    const second = await ctx.agentLoop.create(SessionId('speed-b'), route)
+    first.model.select({ ...route, reasoningEffort: high, serviceTier: fast })
+    second.model.select({ ...route, reasoningEffort: low })
+    for (const agent of [first, second]) {
+      send(agent, 'first turn')
+      await waitForIdle(ctx, agent)
+    }
+    const restored = await ctx.agents.create({
+      sessionId: SessionId('speed-a-restored'), seed: structuredClone(first.session.snapshotEvents()),
+    })
+    send(restored.agent, 'resume')
+    await waitForIdle(ctx, restored.agent)
+    first.model.select({ ...route, reasoningEffort: high })
+    send(first, 'gateway default')
+    await waitForIdle(ctx, first)
+    expect(adapter.requests.map(({ reasoningEffort, serviceTier }) => [reasoningEffort, serviceTier]))
+      .toEqual([[high, fast], [low, undefined], [high, fast], [high, undefined]])
+    expect(first.session.requestHeader()?.config).toEqual({ ...route, reasoningEffort: high })
+    expect(second.session.requestHeader()?.config).toEqual({ ...route, reasoningEffort: low })
+    await ctx.fiber.dispose()
   })
 
   it('logs an adapter-owned maxTokens default before dispatch', async () => {

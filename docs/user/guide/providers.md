@@ -131,6 +131,10 @@ A signed-in DeepSeek account lists its models from the account service, so the M
 
 A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`, which names the version to install. The [account provider reference](../../../packages/llm/llm-deepseek-account/README.md) owns the listing, fallback, and gating rules.
 
+### Speed
+
+Open the model picker in the composer and select **Speed** when the provider advertises tiers for the current model. **Use default** lets the provider choose. You can combine a tier such as **Fast** with any supported reasoning effort. The next unprepared request uses your choice, and reopening the conversation restores it. Switching models retains the tier when the new model offers the same tier ID.
+
 ### Reasoning effort
 
 The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks.

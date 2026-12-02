@@ -63,10 +63,11 @@ export interface Model {
   /**
    * Replace the next step's complete selection. Omitted effort follows adapter
    * defaults without inheriting a previous effort or resolving defaults here.
+   * An omitted service tier leaves speed to the provider.
    * An equal recorded choice is a no-op; an options-only fallback is
    * always recorded. Callers own model availability and capability validation.
    * The append uses the Session's existing persistence and failure guarantees.
-   * @param selection - complete provider, model, and optional explicit effort.
+   * @param selection - complete route with optional reasoning effort and service tier.
    */
   select(selection: Readonly<ModelSelection>): void
 }

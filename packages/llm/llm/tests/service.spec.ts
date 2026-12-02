@@ -11,6 +11,7 @@ import LlmRuntime, {
   LlmError,
   ProviderRequestId,
   ReasoningEffortId,
+  ServiceTierId,
   resolveRetryPolicy,
   StreamChunk,
   createMessage,
@@ -794,6 +795,29 @@ describe('LlmRuntime', () => {
     await expect(ctx.llm.resolveModelInfo('route', 'other')).resolves.toEqual({
       provider: 'route', id: 'other', name: 'other',
     })
+  })
+
+  it('detaches service tiers and validates explicit selection for the exact model', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const tier = { id: ServiceTierId('expedited'), name: 'Expedited' }
+    const tiers = [tier]
+    ctx.llm.registerAdapter(['route'], new class extends RecordingAdapter {
+      override async resolveModel(provider: string, id: string): Promise<LlmResolvedModelInfo> {
+        return { provider, id, name: id, ...id === 'supported' ? { serviceTiers: tiers } : {} }
+      }
+    }(SCRIPT))
+    const supported = { provider: 'route', model: 'supported' }
+    const info = await ctx.llm.resolveModelInfo(supported.provider, supported.model)
+    tier.name = 'Changed'
+    expect(info.serviceTiers).toEqual([{ id: tier.id, name: 'Expedited' }])
+    await expect(ctx.llm.resolveCallConfig(supported)).resolves.toEqual(supported)
+    await expect(ctx.llm.resolveCallConfig({ ...supported, serviceTier: tier.id })).resolves.toMatchObject({ serviceTier: tier.id })
+    for (const config of [{ ...supported, serviceTier: ServiceTierId('other') }, { ...supported, model: 'plain', serviceTier: tier.id }]) {
+      await expect(ctx.llm.prepareCall(config)).rejects.toMatchObject({ code: 'UNSUPPORTED_SERVICE_TIER' })
+    }
+    tiers.push(tier)
+    await expect(ctx.llm.resolveModelInfo(supported.provider, supported.model)).rejects.toMatchObject({ code: 'INVALID_MODEL_INFO' })
   })
 
   it('resolves detached adapter-owned reasoning metadata and materializes its default', async () => {

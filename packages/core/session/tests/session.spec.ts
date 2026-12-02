@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { createDeveloperMessage, createSystemMessage, createUserMessage, ToolCallId, createMessage, createToolResultMessage, MessageId, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { createDeveloperMessage, createSystemMessage, createUserMessage, ToolCallId, createMessage, createToolResultMessage, MessageId, ReasoningEffortId, ServiceTierId } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import SessionStore, {
@@ -523,7 +523,7 @@ describe('Session', () => {
     expect(() => adoptSessionEvent(malformed)).toThrow('message must have role "user"')
   })
 
-  it('round-trips a non-empty reasoning effort and rejects invalid durable values', () => {
+  it('round-trips explicit reasoning and service tier IDs and rejects invalid seed values', () => {
     const valid = {
       type: 'request/header',
       seq: SessionSeq(0),
@@ -534,6 +534,7 @@ describe('Session', () => {
             provider: 'mock',
             model: 'model',
             reasoningEffort: ReasoningEffortId('adapter-owned'),
+            serviceTier: ServiceTierId('priority'),
           },
         },
         reason: 'initial',
@@ -542,13 +543,13 @@ describe('Session', () => {
     expect(Session.create(SessionId('reasoning-effort'), [valid]).snapshotEvents()[0])
       .toEqual(valid)
 
-    for (const reasoningEffort of ['', 1]) {
-      const invalid = structuredClone(valid) as SessionEvent
-      if (invalid.type !== 'request/header') throw new Error('test fixture must be a request header')
-      const config = invalid.data.header.config as unknown as Record<string, unknown>
-      config.reasoningEffort = reasoningEffort
-      expect(() => Session.create(SessionId('invalid-reasoning-effort'), [invalid]))
-        .toThrow('seed request/header at index 0 has an invalid reasoningEffort')
+    for (const key of ['reasoningEffort', 'serviceTier']) {
+      for (const value of ['', 1]) {
+        const invalid = structuredClone(valid)
+        Object.assign(invalid.data.header.config, { [key]: value })
+        expect(() => Session.create(SessionId('invalid-selection'), [invalid]))
+          .toThrow(`seed request/header at index 0 has an invalid ${key}`)
+      }
     }
   })
 
