@@ -2,6 +2,8 @@
 
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
+推送 `custom` 前，必须把相对固定官方 RC 的每个预期定制文件（含新增、改名、删除和生成文件）按精确路径登记到[发布清单](.github/fork-release.json)的 `customPaths`，与改动一起提交。推送前运行 `node .github/scripts/verify-release-base.mjs`；通过后才能推送。打包成功以该提交对应的 GitHub Actions 成功发布 DMG 为准。见[定制版发布策略](.github/FORK.zh.md)。
+
 ## Pre-stable APIs and released Session data
 
 Public APIs are pre-stable; update every consumer. Follow [version/status](docs/session-format-status.md) and [type acknowledgements](docs/cookbook/reviewing-persistence-type-changes.md). [Adjacent migration](.agents/notes/implemented/architecture/2026-08-31-released-session-format-migrations.md) may add a version-named successor but never move, overwrite, or delete committed generations; predecessors imply neither fallback nor downgrade support. SQLite uses monotonic `SCHEMA_VERSION`.
@@ -113,7 +115,7 @@ If a required `gh`, `pnpm`, build, test, or generator command fails because the 
 
 ### Run relevant checks locally
 
-Before pushing, follow [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md); report only commands run. After `gh stack sync`, validate immediately; do not merge before checks pass.
+Follow [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/SKILL.md) before pushing. Report executed checks only. Validate immediately after `gh stack sync`; merge only after checks pass.
 
 - Match evidence to the surface: focused behavior tests, model/user-output snapshots, `doc-sync` for docs, built smokes for published paths, and real-API e2e for providers.
 - Never default to the full suite or repeat a passing check for commit or push. CI owns exhaustive coverage and the platform matrix; rehearse all locally only by explicit request, for CI diagnosis, or for an irreducibly repository-wide change.
@@ -182,7 +184,7 @@ Docs accompany every code change: update affected README and JSDoc contracts tog
 
 ## Editing these instructions
 
-`CLAUDE.md` symlinks `AGENTS.md` at root and `packages/`; edit the real file. Keep each rule self-contained while linking high-level docs. Condense when clarity survives; raise a `verify-doc-budgets` ceiling when the required content genuinely needs more space.
+Edit `AGENTS.md` directly (`CLAUDE.md` symlinks it at root and `packages/`). Write self-contained rules linking authoritative docs. Condense first. Raise `verify-doc-budgets` ceilings only when clarity requires it.
 
 ## Vendoring policy
 
