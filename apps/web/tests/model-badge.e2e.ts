@@ -43,7 +43,9 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
           listedModel('invalid-badge', 'Invalid badge model', { text: { en: 'New', zh: '\u200b' } }),
         ] },
         { id: 'external', name: 'External', models: [{ id: 'deepseek-flash', name: NAME,
-          reasoningEfforts: ['high'], defaultReasoningEffort: 'high', serviceTiers: [{ id: 'priority', name: 'Fast' }],
+          reasoningEfforts: ['high'], defaultReasoningEffort: 'high', serviceTiers: [
+            { id: 'priority', name: 'Fast' }, { id: 'ultra', name: 'Ultrafast' },
+          ],
         }] },
       ],
     })
@@ -67,7 +69,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     expect(await trigger.getByText('新', { exact: true }).getAttribute('data-tone')).toBe('success')
     try {
       await trigger.click()
-      const current = page.getByRole('menuitem', { name: /^模型/ })
+      const current = page.locator('[data-model-pane="model"]')
       expect(await current.getByText('新', { exact: true }).count()).toBe(1)
       await current.click()
       const menu = page.getByRole('menu', { name: '模型', exact: true })
@@ -102,11 +104,11 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     try {
       await trigger.click()
-      await page.getByRole('menuitem', { name: /^模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       await page.getByRole('menuitemradio', { name: 'Live model New', exact: true }).click()
       await expect.poll(() => trigger.textContent()).toContain('New Live model')
       await trigger.click()
-      await page.getByRole('menuitem', { name: /^模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       adapter.badge = { text: 'Updated', tone: 'success' }
       scaffold.ctx.emit('llm/models-updated', provider)
       await expect.poll(() => trigger.textContent()).toContain('Updated Live model')
@@ -123,7 +125,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
       await page.keyboard.press('Escape')
       await page.keyboard.press('Escape')
       await trigger.click()
-      await page.getByRole('menuitem', { name: /^模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       await page.getByRole('menuitemradio', { name: `${NAME} 1017`, exact: true }).click()
       unregister()
     }
@@ -133,7 +135,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     try {
       await trigger.click()
-      await page.getByRole('menuitem', { name: /^模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       await page.getByRole('menuitemradio', { name: `${LONG_NAME} Preview`, exact: true }).click()
       await expect.poll(() => trigger.textContent()).toBe(`Preview ${LONG_NAME}`)
       const triggerBadge = trigger.getByText('Preview', { exact: true })
@@ -146,7 +148,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
 
       await page.setViewportSize({ width: 390, height: 844 })
       await trigger.click()
-      const current = page.getByRole('menuitem', { name: /^模型/ })
+      const current = page.locator('[data-model-pane="model"]')
       const rootBadgeBox = (await current.getByText('Preview', { exact: true }).boundingBox())!
       const rootBox = (await current.boundingBox())!
       expect(rootBadgeBox.x).toBeGreaterThanOrEqual(rootBox.x)
@@ -188,32 +190,58 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
   it('shows the exact route’s speed choices and restores the Session tier after reloading', async () => {
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     await trigger.click()
-    expect(await page.getByRole('menuitem', { name: /^速率/ }).count()).toBe(0)
-    await page.getByRole('menuitem', { name: /^模型/ }).click()
+    expect(await page.getByRole('button', { name: /^速率/ }).count()).toBe(0)
+    await page.locator('[data-model-pane="model"]').click()
     await page.getByRole('group', { name: 'External', exact: true }).getByRole('menuitemradio', { name: NAME }).click()
     await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
     await trigger.click()
-    const speed = page.getByRole('menuitem', { name: /^速率/ })
-    expect(await speed.evaluate(row => row.previousElementSibling?.textContent)).toMatch(/^推理等级/)
-    expect(await speed.textContent()).toBe('速率跟随默认')
+    const speed = page.getByRole('button', { name: /^速率/ })
+    expect(await page.getByRole('slider').isDisabled()).toBe(true)
+    expect(await speed.locator('svg').getAttribute('fill')).toBe('none')
+    expect(await speed.getAttribute('aria-label')).toContain('跟随默认')
     await speed.click()
     const choices = page.getByRole('menuitemradio')
-    expect(await choices.allTextContents()).toEqual(['跟随默认', '快速（Fast）'])
+    expect(await choices.allTextContents()).toEqual(['跟随默认', '快速（Fast）', '极速（Ultrafast）'])
     await page.getByRole('menuitemradio', { name: '快速（Fast）', exact: true }).click()
-    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    const fastBolt = trigger.locator('[data-speed="fast"]')
+    await fastBolt.waitFor()
+    expect(await fastBolt.getAttribute('fill')).toBe('currentColor')
+    await page.setViewportSize({ width: 1920, height: 1000 })
+    const modelName = trigger.locator('[data-provider-id="external"][data-model-id="deepseek-flash"]')
+    await modelName.waitFor({ state: 'visible' })
+    await expect.poll(async () => {
+      const [nameBox, boltBox] = await Promise.all([modelName.boundingBox(), fastBolt.boundingBox()])
+      return nameBox !== null && boltBox !== null && boltBox.x + boltBox.width <= nameBox.x
+    }).toBe(true)
     await page.reload()
+    await fastBolt.waitFor()
     await trigger.click()
-    await expect.poll(() => speed.textContent()).toBe('速率快速（Fast）')
+    expect(await speed.getAttribute('aria-label')).toContain('快速（Fast）')
     await speed.click()
     const fast = page.getByRole('menuitemradio', { name: '快速（Fast）', checked: true })
-    await fast.waitFor()
     await fast.press('Escape')
     expect(await speed.evaluate(row => row === document.activeElement)).toBe(true)
     await speed.click()
+    await page.getByRole('menuitemradio', { name: '极速（Ultrafast）', exact: true }).click()
+    const ultraBolt = trigger.locator('[data-speed="ultrafast"]')
+    await ultraBolt.waitFor()
+    const colors = await ultraBolt.evaluate((node) => {
+      const token = document.createElement('span')
+      token.style.color = 'var(--dsw-alias-state-done-primary)'
+      node.parentElement!.append(token)
+      try { return [getComputedStyle(node).fill, getComputedStyle(token).color] }
+      finally { token.remove() }
+    })
+    expect(colors[0]).toBe(colors[1])
+    expect(await trigger.getAttribute('aria-label')).toContain(NAME)
+    await trigger.click()
+    expect(await speed.getAttribute('aria-label')).toContain('极速（Ultrafast）')
+    await speed.click()
     await page.getByRole('menuitemradio', { name: '跟随默认' }).click()
     await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(await trigger.locator('[data-speed]').count()).toBe(0)
     await trigger.click()
-    await expect.poll(() => speed.textContent()).toBe('速率跟随默认')
+    expect(await speed.getAttribute('aria-label')).toContain('跟随默认')
     expect(tripwire.pageErrors).toEqual([])
   })
 })

@@ -1,5 +1,1 @@
-- menu "模型与推理等级":
-  - menuitemradio "Default" [checked]
-  - menuitemradio "Off"
-  - menuitemradio "High"
-  - menuitemradio "Max"
+- slider "选择推理强度": "0"

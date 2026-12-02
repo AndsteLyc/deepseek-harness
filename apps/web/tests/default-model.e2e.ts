@@ -107,7 +107,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     await expect.poll(() => readLabels(trigger)).toEqual([current])
     try {
       await trigger.click()
-      const cell = page.getByRole('menuitem', { name: /^模型/ })
+      const cell = page.locator('[data-model-pane="model"]')
       expect(await readLabels(cell)).toEqual([current])
       await cell.click()
       const menu = page.getByRole('menu', { name: '模型', exact: true })
@@ -122,14 +122,14 @@ describe('web e2e: the composer model switch is the default for later sessions',
     }
   })
 
-  it.each(['root', 'model'])('reanchors the %s menu when a label grows and shrinks without a window resize', async (pane) => {
+  it.each(['root', 'model'])('keeps the %s panel anchored when a contributed label grows and shrinks', async (pane) => {
     const viewport = page.viewportSize()!
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     try {
       await page.setViewportSize({ width: 390, height: 844 })
       await trigger.click()
-      if (pane === 'model') await page.getByRole('menuitem', { name: /^模型/ }).click()
-      const surface = page.getByRole(pane === 'model' ? 'group' : 'menu', { name: '模型与推理等级', exact: true })
+      if (pane === 'model') await page.locator('[data-model-pane="model"]').click()
+      const surface = page.getByRole(pane === 'model' ? 'group' : 'dialog', { name: '模型与推理等级', exact: true })
       const label = surface.locator('[data-provider-id="origin-gateway"][data-model-id="origin-large"]')
       await label.waitFor()
       const original = await surface.boundingBox()
@@ -141,7 +141,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
         badge.textContent = ' — Provider identification badge with a long channel name'
         node.appendChild(badge)
       })
-      await expect.poll(async () => (await surface.boundingBox())!.width).toBeGreaterThan(original!.width + 50)
+      await expect.poll(async () => (await surface.boundingBox())!.width).toBeCloseTo(original!.width)
       await expect.poll(async () => {
         const box = (await surface.boundingBox())!
         return box.x >= 12 && box.x + box.width <= 378
@@ -264,9 +264,9 @@ describe('web e2e: the composer model switch is the default for later sessions',
         observations.push(`${action}: ${focused}`)
       }
       await trigger.click()
-      await expect.poll(() => trigger.evaluate(element => document.activeElement === element)).toBe(true)
+      const modelCell = devicePage.locator('[data-model-pane="model"]')
+      await expect.poll(() => modelCell.evaluate(element => document.activeElement === element)).toBe(true)
       await observeFocus('Open')
-      await devicePage.keyboard.press('ArrowDown')
       await devicePage.keyboard.press('Enter')
       const model = devicePage.getByRole('menuitemradio', { name: 'Origin Large', exact: true })
       await expect.poll(() => model.evaluate(element => document.activeElement === element)).toBe(true)
@@ -277,7 +277,6 @@ describe('web e2e: the composer model switch is the default for later sessions',
       await expect.poll(() => search.evaluate(element => document.activeElement === element)).toBe(true)
       await observeFocus('Navigate models')
       await devicePage.keyboard.press('Escape')
-      const modelCell = devicePage.getByRole('menuitem', { name: /^模型/ })
       await expect.poll(() => modelCell.evaluate(element => document.activeElement === element)).toBe(true)
       await observeFocus('Return to root')
       await devicePage.keyboard.press('Escape')
@@ -319,7 +318,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     }
     try {
       await page.getByRole('button', { name: /^选择模型/ }).click()
-      await page.getByRole('menuitem', { name: /^模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       const menu = page.getByRole('group', { name: '模型与推理等级', exact: true })
       const menuSearch = page.getByRole('searchbox', { name: '搜索模型…' })
       const order = await readGroups(menu, 'menuitemradio')
@@ -358,7 +357,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     try {
       await setModels(false)
       await trigger.click()
-      await page.getByRole('menuitem', { name: /模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       await expect.poll(() => page.getByRole('menuitemradio').count()).toBe(4)
       expect(await search.count()).toBe(0)
       const current = page.getByRole('menuitemradio', { name: 'Origin Large', exact: true })
@@ -383,7 +382,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
       await page.keyboard.press('Escape')
       await setModels(true)
       await trigger.click()
-      await page.getByRole('menuitem', { name: /模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       await expect.poll(() => page.getByRole('menuitemradio').count()).toBe(5)
       await search.waitFor()
       await search.press('Escape')
@@ -404,7 +403,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     try {
       await page.setViewportSize({ width: 1680, height: 220 })
       await trigger.click()
-      await page.getByRole('menuitem', { name: /模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       const scroller = page.getByRole('menu', { name: '模型', exact: true })
       const headings = surface.locator('section[role="group"] > div')
       const readPinned = () => headings.evaluateAll(nodes => nodes.map(node => node.hasAttribute('data-stuck')))
@@ -452,7 +451,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
       await search.press('Escape')
       await page.keyboard.press('Escape')
       await trigger.click()
-      await page.getByRole('menuitem', { name: /模型/ }).click()
+      await page.locator('[data-model-pane="model"]').click()
       expect(await search.inputValue()).toBe('')
       await resetScroll()
     } finally {
@@ -482,17 +481,17 @@ describe('web e2e: the composer model switch is the default for later sessions',
     await trigger.waitFor({ timeout: 15_000 })
     expect(await trigger.evaluate(element => getComputedStyle(element).fontWeight)).toBe('400')
     await trigger.click()
-    const modelMenuBounds = await page.getByRole('menu', { name: '模型与推理等级', exact: true }).boundingBox()
+    const modelMenuBounds = await page.getByRole('dialog', { name: '模型与推理等级', exact: true }).boundingBox()
     const composerBounds = await page.locator('[data-composer-card]').first().boundingBox()
     expect(modelMenuBounds!.width).toBeLessThan(composerBounds!.width)
-    const modelCell = page.getByRole('menuitem', { name: /模型/ })
-    await trigger.press('ArrowDown')
-    expect(await modelCell.evaluate(element => element.matches(':focus-visible'))).toBe(true)
-    expect(await modelCell.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
-    const focusedBackground = await modelCell.evaluate(element => getComputedStyle(element).backgroundColor)
-    await trigger.focus()
+    const modelCell = page.locator('[data-model-pane="model"]')
+    await modelCell.press('Escape')
+    await trigger.press('Enter')
+    expect(await modelCell.evaluate(element => element === element.ownerDocument.activeElement && element.matches(':focus-visible'))).toBe(true)
+    expect(await modelCell.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid')
+    const idleBackground = await modelCell.evaluate(element => getComputedStyle(element).backgroundColor)
     await modelCell.hover()
-    expect(await modelCell.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(focusedBackground)
+    expect(await modelCell.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(idleBackground)
     await modelCell.click()
     const search = page.getByRole('searchbox', { name: '搜索模型…' })
     const rowIds = await page.getByRole('menuitemradio').evaluateAll(rows => rows.map(row => row.id))

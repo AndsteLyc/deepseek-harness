@@ -14,6 +14,8 @@
 import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { effortShortcutKeys, openEffortShortcut } from './effort-shortcut.ts'
 import type { CommandUiContract, SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.model seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -121,6 +123,14 @@ export function apply(ctx: ClientContext): void {
   // through the bound translate; the seat component reads the standard seat.
   const t = ctx.locale.bind(NS)
 
+  ctx.inject(['shortcuts'], (scope) => {
+    scope.effect(() => scope.shortcuts.registerFixed({
+      id: 'model.reasoningEffort' as ShortcutCommandId,
+      label: () => t('effort.choose'), keys: effortShortcutKeys,
+      bindings: [{ code: 'KeyM', modifiers: ['control', 'shift'] }], group: 'input',
+    }), 'ui-model-selection: reasoning effort shortcut')
+    scope.effect(() => scope.shortcuts.observeFixedInput(openEffortShortcut), 'ui-model-selection: composer shortcut input')
+  })
   ctx.plugin(ModelDirectoryResolver)
 
   // Entry 1: the /model popupSelect over the shared directory.

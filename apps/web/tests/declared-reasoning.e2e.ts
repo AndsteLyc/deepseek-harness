@@ -74,88 +74,53 @@ describe.skipIf(MODE === 'record').each([
     onTestFailed(() => saveFailureShot(page, `web-e2e-declared-reasoning-${engine.name()}`))
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     await trigger.waitFor({ timeout: 15_000 })
+    const route = { provider: 'acme-gateway', model: 'acme-think' }
+    const slider = page.getByRole('slider', { name: '选择推理强度' })
+    expect(await trigger.getAttribute('aria-keyshortcuts')).toBe('Control+Shift+M')
+    await page.locator('[data-composer-input]').first().focus()
+    await page.keyboard.press('Control+Shift+m')
+    await expect.poll(() => slider.evaluate(node => node === document.activeElement)).toBe(true)
+    expect(await slider.getAttribute('max')).toBe('3')
+    expect(await slider.getAttribute('aria-valuetext')).toBe('默认')
+    await compareOrRefreshGolden(UI_EXPECTED,
+      await captureStableAria(page, 'input[type="range"][aria-label="选择推理强度"]', scaffold.workspaceCwd), MODE)
+
+    for (const [key, label, effort] of [['ArrowRight', '关闭', 'off'], ['ArrowRight', '高', 'high']] as const) {
+      await page.keyboard.press(key)
+      await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+      await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ ...route, reasoningEffort: effort })
+      await page.keyboard.press('Control+Shift+m')
+      expect(await slider.getAttribute('aria-valuetext')).toBe(label)
+    }
+    await expect.poll(() => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'))
+      .toContain('reasoningEffort: high')
+    await page.keyboard.press('End')
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ ...route, reasoningEffort: 'max' })
     await trigger.click()
-    await page.getByRole('menuitem', { name: /推理等级/ }).click()
-
-    // Declared levels, nothing else: the provider-default entry (the route
-    // configures no `reasoning`), then Off/High/Max — minimal, low, medium,
-    // and xhigh were not declared and must not be offered.
-    const levels = page.getByRole('menuitemradio')
-    await expect.poll(async () => levels.allTextContents(), { timeout: 10_000 })
-      .toEqual(['Default', 'Off', 'High', 'Max'])
-    const snapshot = await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd)
-    await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
-
-    // Keyboard: the clicked cell unmounts with its pane, so the drilled pane's
-    // checked row takes the focus it left behind. ↑↓ walk the rows from there
-    // and Tab settles the focused one exactly as Enter would.
-    await expect.poll(
-      () => levels.nth(0).evaluate(element => element === document.activeElement),
-      { timeout: 10_000 },
-    ).toBe(true)
-    await page.keyboard.press('ArrowDown')
-    await expect.poll(
-      () => levels.nth(1).evaluate(element => element === document.activeElement),
-      { timeout: 10_000 },
-    ).toBe(true)
-    await page.keyboard.press('ArrowDown')
-    await expect.poll(
-      () => levels.nth(2).evaluate(element => element === document.activeElement),
-      { timeout: 10_000 },
-    ).toBe(true)
-
-    // Settling with Tab is the same gesture that saves the default selection, so
-    // the effort lands in the Agent default Settings section beside provider/model.
-    await page.keyboard.press('Tab')
-    await expect.poll(() => levels.count(), { timeout: 10_000 }).toBe(0)
-    await expect.poll(
-      async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'),
-      { timeout: 10_000 },
-    ).toContain('reasoningEffort: high')
-    await expect.poll(() => trigger.getAttribute('aria-label'), { timeout: 10_000 })
-      .toBe('选择模型，当前 Acme Think，推理等级 High')
-
-    // Reopening the drilled pane parks the keyboard on the level in use, and
-    // Shift+Tab walks back out like Escape: to the drilled cell, then closed.
-    await trigger.click()
-    await page.getByRole('menuitem', { name: /推理等级/ }).click()
-    const high = page.getByRole('menuitemradio', { name: 'High' })
-    await expect.poll(
-      () => high.evaluate(element => element === document.activeElement),
-      { timeout: 10_000 },
-    ).toBe(true)
-    await page.keyboard.press('Shift+Tab')
-    await expect.poll(
-      () => page.getByRole('menuitem', { name: /推理等级/ })
-        .evaluate(element => element === document.activeElement),
-      { timeout: 10_000 },
-    ).toBe(true)
-    await page.keyboard.press('Shift+Tab')
-    await expect.poll(() => page.getByRole('menu').count(), { timeout: 10_000 }).toBe(0)
+    expect(await slider.getAttribute('aria-valuetext')).toBe('最高')
+    await page.getByRole('button', { name: /重置/ }).click()
+    await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toEqual(route)
+    await expect.poll(() => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'))
+      .not.toContain('reasoningEffort:')
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
   it('opens from the pointer with keyboard focus and closes from the trigger in every pane', async () => {
     onTestFailed(() => saveFailureShot(page, `web-e2e-model-trigger-${engine.name()}`))
     const trigger = page.getByRole('button', { name: /^选择模型/ })
-    const menu = page.getByRole('menu')
-    for (const pane of ['root', 'model', 'effort']) {
+    const slider = page.getByRole('slider')
+    for (const pane of ['root', 'model']) {
       await page.locator('[data-composer-input][contenteditable="true"]').focus()
       await trigger.click()
-      await expect.poll(() => trigger.evaluate(element => element === document.activeElement)).toBe(true)
-      if (pane === 'root') {
-        await page.keyboard.press('ArrowDown')
-        await expect.poll(() => page.getByRole('menuitem', { name: /^模型/ })
-          .evaluate(element => element === document.activeElement)).toBe(true)
-      } else {
-        await page.getByRole('menuitem', { name: pane === 'model' ? /^模型/ : /推理等级/ }).click()
-        const focused = pane === 'model'
-          ? page.getByRole('searchbox', { name: '搜索模型…' })
-          : page.locator('[role="menuitemradio"][aria-checked="true"]')
-        await expect.poll(() => focused.evaluate(element => element === element.ownerDocument.activeElement)).toBe(true)
+      await expect.poll(() => slider.evaluate(element => element === document.activeElement)).toBe(true)
+      if (pane === 'model') {
+        await page.locator('[data-model-pane="model"]').click()
+        const search = page.getByRole('searchbox', { name: '搜索模型…' })
+        await expect.poll(() => search.evaluate(element => element === document.activeElement)).toBe(true)
       }
       await trigger.click()
-      await menu.waitFor({ state: 'detached' })
+      await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
       await expect.poll(() => trigger.evaluate(element => element === document.activeElement)).toBe(true)
     }
     expect(tripwire.pageErrors).toEqual([])
@@ -172,7 +137,7 @@ describe.skipIf(MODE === 'record').each([
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     const menu = page.getByRole('menu')
     await trigger.click()
-    await page.getByRole('menuitem', { name: /^模型/ }).click()
+    await page.locator('[data-model-pane="model"]').click()
     const current = page.getByRole('menuitemradio', { name: 'Acme Think', exact: true })
     const target = page.getByRole('menuitemradio', { name: 'Acme Swift', exact: true })
     const search = page.getByRole('searchbox', { name: '搜索模型…' })
@@ -198,23 +163,37 @@ describe.skipIf(MODE === 'record').each([
     await expect.poll(() => search.evaluate(element => element === element.ownerDocument.activeElement)).toBe(true)
     await page.keyboard.press('Escape')
     await page.keyboard.press('Shift+Tab')
-    await menu.waitFor({ state: 'detached' })
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
 
     await trigger.click()
-    await page.getByRole('menuitem', { name: /^模型/ }).click()
+    await page.locator('[data-model-pane="model"]').click()
     await target.getByText('Acme Swift', { exact: true }).click()
-    await menu.waitFor({ state: 'detached' })
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
     expect(selections).toBe(1)
     await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection().model, { timeout: 10_000 })
       .toBe('acme-swift')
 
     await trigger.click()
-    await page.getByRole('menuitem', { name: /推理等级/ }).click()
-    await page.getByRole('menuitemradio', { name: 'Max', exact: true }).click()
-    await menu.waitFor({ state: 'detached' })
+    const slider = page.getByRole('slider')
+    const bounds = await slider.boundingBox()
+    if (bounds === null) throw new Error('Effort slider is hidden')
+    const y = bounds.y + bounds.height / 2
+    const route = { provider: 'acme-gateway', model: 'acme-swift' }
+    await page.mouse.move(bounds.x + bounds.height / 2, y)
+    await page.mouse.down()
+    try {
+      await page.mouse.move(bounds.x + bounds.width * 2 / 3, y, { steps: 4 })
+      await expect.poll(() => slider.getAttribute('aria-valuetext')).toBe('高')
+      await page.mouse.move(bounds.x + bounds.width - 2, y, { steps: 4 })
+      await expect.poll(() => slider.getAttribute('aria-valuetext')).toBe('最高')
+      expect(selections).toBe(1)
+      expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual(route)
+    } finally {
+      await page.mouse.up()
+    }
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
     expect(selections).toBe(2)
-    await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection().reasoningEffort, { timeout: 10_000 })
-      .toBe('max')
+    await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ ...route, reasoningEffort: 'max' })
 
     await page.route('**/api/session/selectModel', async (route) => {
       const envelope = route.request().postDataJSON() as { rpcId: string }
@@ -229,7 +208,7 @@ describe.skipIf(MODE === 'record').each([
       })
     }, { times: 1 })
     await trigger.click()
-    await page.getByRole('menuitem', { name: /^模型/ }).click()
+    await page.locator('[data-model-pane="model"]').click()
     await expect.poll(() => search.evaluate(element => element === element.ownerDocument.activeElement)).toBe(true)
     expect(await search.getAttribute('aria-activedescendant')).toBe(await target.getAttribute('id'))
     await current.click()
@@ -246,15 +225,15 @@ describe.skipIf(MODE === 'record').each([
     expect(await search.evaluate(element => element === element.ownerDocument.activeElement)).toBe(true)
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
-    await menu.waitFor({ state: 'detached' })
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
 
     await trigger.click()
-    await page.getByRole('menuitem', { name: /^模型/ }).click()
+    await page.locator('[data-model-pane="model"]').click()
     await page.locator('[data-composer-input][contenteditable="true"]').focus()
-    await menu.waitFor({ state: 'detached' })
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
     await trigger.click()
     await page.mouse.click(0, 0)
-    await menu.waitFor({ state: 'detached' })
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
     expect(tripwire.pageErrors).toEqual([])
   })
 

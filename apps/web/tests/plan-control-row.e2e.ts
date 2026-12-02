@@ -92,9 +92,9 @@ async function resizeControls(page: Page, width: number): Promise<void> {
 async function selectModel(page: Page, name: string): Promise<void> {
   const trigger = page.getByRole('button', { name: /Select model/ })
   await trigger.click()
-  await page.getByRole('menuitem', { name: /^Model/ }).click()
+  await page.locator('[data-model-pane="model"]').click()
   await page.getByRole('menuitemradio', { name, exact: true }).click()
-  await expect.poll(() => trigger.getAttribute('title')).toMatch(new RegExp(`^${name}(?: ·|$)`))
+  await expect.poll(() => trigger.getAttribute('aria-label')).toMatch(new RegExp(`current ${name}(?:,|$)`, 'i'))
 }
 
 /** A compact decision must remain stable across observer deliveries and paints. */
@@ -225,7 +225,7 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     const collapsed = await controlLayout(page)
     const narrowRowWidth = collapsed.width
     expect(await trigger.getAttribute('aria-label')).toContain(LONG_MODEL)
-    expect(await trigger.getAttribute('title')).toContain(LONG_MODEL)
+    expect(await trigger.getAttribute('aria-keyshortcuts')).toBe('Control+Shift+M')
     expect(await trigger.getAttribute('aria-label')).toMatch(/high/i)
 
     await selectModel(page, SHORT_MODEL)
@@ -280,7 +280,7 @@ describe('web e2e: plan chip click area at the narrow viewport', () => {
     await resizeControls(page, 384)
     await expectControlLayout(page, true)
     const trigger = page.getByRole('button', { name: /Select model/ })
-    expect(await trigger.getAttribute('title')).toContain(LONG_MODEL)
+    expect(await trigger.getAttribute('aria-keyshortcuts')).toBe('Control+Shift+M')
     expect(await trigger.getAttribute('aria-label')).toContain(LONG_MODEL)
 
     await resizeControls(page, 1680)

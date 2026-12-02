@@ -3,9 +3,6 @@
   min-width: 0;
 }
 
-/* Figma 313:14108 ToggleButton: 13/20 regular secondary label, 4px gap,
-   12px caption chevron; 28px chip height matches the sibling Plan /
-   Read-only selects in the same tool row. */
 .trigger,
 .readOnly {
   display: flex;
@@ -18,13 +15,13 @@
      width, and the expanded text would then always fit. */
   max-width: 360px;
   height: 28px;
-  padding: 0 4px 0 8px;
-  border: none;
-  /* Rounded chip chrome, matching the sibling permission trigger. */
-  border-radius: var(--dsw-radius-sm);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
   outline: none;
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-primary);
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
@@ -68,10 +65,7 @@
   white-space: nowrap;
 }
 
-/* Effort value beside the model name (mock's 'High': same 13/20/400, caption
-   tone). Adaptive priority: the huge shrink factor makes the effort absorb
-   all deficit first — it ellipsizes away to nothing before the model name
-   loses a single pixel, and the chevron stays snug throughout. */
+/* The effort yields space before the model name when the composer tightens. */
 .triggerEffort {
   flex-shrink: 1000;
   min-width: 0;
@@ -94,14 +88,18 @@
   display: var(--dsh-composer-model-text-display, block);
 }
 
-.chevron {
+.speedBolt {
   flex: 0 0 auto;
-  color: var(--dsw-alias-label-caption);
-  transition: transform 120ms ease;
+  width: 14px;
+  height: 14px;
 }
 
-.chevronOpen {
-  transform: rotate(180deg);
+.speedBolt[data-speed='ultrafast'] {
+  color: var(--dsw-alias-state-done-primary);
+}
+
+.trigger:has(.speedBolt) .triggerIcon {
+  display: none;
 }
 
 /* The body portal escapes overflow ancestors. CSS anchors keep the card above
@@ -121,18 +119,15 @@
   z-index: 1100;
   display: flex;
   flex-direction: column;
-  /* Rows size the card up to its visible bounds; longer names ellipsize. */
-  width: fit-content;
+  width: min(280px, calc(100vw - 24px));
   height: fit-content;
-  min-width: min(240px, calc(100vw - 24px));
-  max-width: min(420px, calc(100vw - 24px));
   max-height: min(360px, calc(100dvh - 96px));
   overflow: hidden;
   padding: 4px;
   /* Surface tokens match the Menu primitive card (ui-primitives
    * Menu.module.css) so every dropdown reads as the same material. */
   border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
   box-shadow: var(--dsw-elevation-prominent);
   color: var(--dsw-alias-label-primary);
   /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens.
@@ -266,8 +261,8 @@
   gap: 6px;
   width: auto;
   min-width: 100%;
-  min-height: 34px;
-  padding: 5px 7px;
+  min-height: 32px;
+  padding: 4px 9px;
   border: none;
   border-radius: var(--dsw-radius-md);
   outline: none;
@@ -351,55 +346,211 @@
   height: 14px;
 }
 
-/* Two-level root cells use the same compact rhythm as the model rows. */
-.cell {
-  box-sizing: border-box;
+.rootMenu {
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.panelHeader {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  align-items: center;
+  column-gap: 4px;
+}
+
+.panelSummary {
+  grid-area: 1 / 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.effortValue {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.speedButton,
+.resetButton,
+.modelButton {
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: auto;
-  min-width: 100%;
-  height: 34px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--dsw-radius-md);
+  justify-content: center;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
-  text-align: left;
-  outline: none;
 }
 
-.cell:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover);
+.speedButton,
+.resetButton {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 0;
 }
 
-@media (hover: hover) {
-  .cell:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
+.speedButton {
+  grid-area: 1 / 1;
 }
 
-.cellLabel {
-  flex: 0 0 auto;
-  white-space: nowrap;
+.speedButton:has([data-speed='fast']) {
+  color: var(--dsw-alias-label-primary);
 }
 
-.cellValue {
-  flex: 1 1 auto;
+.resetButton {
+  grid-area: 1 / 3;
+}
+
+.modelButton {
+  max-width: 100%;
+  min-width: 0;
+  gap: 2px;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.modelButtonLabel {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: right;
-  color: var(--dsw-alias-label-tertiary);
 }
 
 .cellChevron {
-  flex: 0 0 auto;
+  flex: none;
   width: 12px;
   height: 12px;
-  color: var(--dsw-alias-menu-icon);
+}
+
+@media (hover: hover) {
+  .speedButton:hover:enabled,
+  .resetButton:hover:enabled,
+  .modelButton:hover:enabled {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.speedButton:disabled,
+.resetButton:disabled,
+.modelButton:disabled {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+
+.effortSlider {
+  --thumb-size: 34px;
+  --track-filled: var(--dsw-alias-label-primary);
+  --track-empty: var(--dsw-alias-bg-overlay);
+  position: relative;
+  flex: none;
+  height: var(--thumb-size);
+  margin-top: 10px;
+}
+
+/* The two end caps reserve half a thumb so the stops and gradient follow the
+   native range's center-to-center travel, including its two endpoints. */
+.effortMarks {
+  position: absolute;
+  inset: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-inline: calc(var(--thumb-size) / 2) solid;
+  border-inline-color: var(--track-filled) var(--track-empty);
+  border-radius: 999px;
+  corner-shape: round;
+  background: linear-gradient(to right, var(--track-filled) var(--effort-position), var(--track-empty) 0) padding-box;
+  pointer-events: none;
+}
+
+.effortMarks > i {
+  position: relative;
+  color: var(--dsw-alias-label-caption);
+}
+
+.effortMarks > i[data-filled] {
+  color: var(--dsw-alias-label-primary-inverted);
+}
+
+.effortMarks > i::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: currentColor;
+}
+
+.effortInput {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.effortInput::-webkit-slider-runnable-track {
+  height: var(--thumb-size);
+  background: transparent;
+}
+
+.effortInput::-moz-range-track {
+  height: var(--thumb-size);
+  background: transparent;
+}
+
+.effortInput::-webkit-slider-thumb {
+  box-sizing: border-box;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-label-on-color);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l3), var(--dsw-shadow-lv1);
+}
+
+.effortInput::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-label-on-color);
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l3), var(--dsw-shadow-lv1);
+}
+
+.effortInput:disabled {
+  cursor: default;
+}
+
+.menu :is(.speedButton, .resetButton, .modelButton, .option, .effortInput):focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.menu .effortInput:focus-visible {
+  outline-offset: 2px;
 }

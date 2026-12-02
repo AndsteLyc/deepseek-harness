@@ -40,11 +40,11 @@ Discovery reads the listing formats common gateways publish, but not every endpo
 
 ## Select a model
 
-Configured providers appear in the model picker. Selecting a model also makes it the default for new sessions. A session that has already sent a request retains the model recorded in its own log.
+To choose a model, click the current model in the composer, then click the model name in the panel to open the list. The `/model` command also opens the list of configured models. Selecting a model also makes it the default for new sessions. A session that has already sent a request retains the model recorded in its own log.
 
 To change a provider’s model order, edit it in **Settings → Models**, open **Customized settings**, and drag a model’s three-line handle. You can also focus the handle and press the up or down arrow key. **Apply** keeps the order; **Cancel** discards it. The model picker follows the saved order within that provider.
 
-If a saved default names a provider that was deleted, the composer displays **Select model** and blocks input until another model is selected.
+If the saved model’s provider was deleted, the composer displays **Select model** and stays editable. Click **Select model** to choose an available model before sending.
 
 ## Advanced configuration
 
@@ -133,11 +133,11 @@ A model that needs a newer DeepSeek Harness fails with `CLIENT_UPGRADE_REQUIRED`
 
 ### Speed
 
-Open the model picker in the composer and select **Speed** when the provider advertises tiers for the current model. **Use default** lets the provider choose. You can combine a tier such as **Fast** with any supported reasoning effort. The next unprepared request uses your choice, and reopening the conversation restores it. Switching models retains the tier when the new model offers the same tier ID.
+Open the model picker in the composer and click the lightning button when the provider advertises tiers for the current model. **Use default** lets the provider choose. You can combine a tier such as **Fast** with any supported reasoning effort. The next unprepared request uses your choice, and reopening the conversation restores it. Switching models retains the tier when the new model offers the same tier ID.
 
 ### Reasoning effort
 
-The model picker offers an **Effort** menu for a model that declares reasoning levels. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the Effort entry does not appear in the menu and the endpoint's own default decides whether the model thinks.
+Click the current model in the composer or press `Ctrl+Shift+M` to open the panel. Drag the slider and release to apply a reasoning level, or use its arrow keys. The reset button restores the model’s default effort. If the model declares levels without a default, the slider includes a **Default** stop for the provider’s choice. A built-in provider's models inherit their levels from the installed catalog, and DeepSeek's models keep the adapter's levels. A model you enter by hand declares none until you add them, so until then the panel hides the slider and the endpoint's own default decides whether the model thinks.
 
 On a custom model API provider, declare the levels in **Settings → Models**: edit the provider, open **Customized settings**, expand the model's **Model options**, and turn on **Reasoning levels**. The rows start with off, low, medium, and high. Each row pairs a level with the **API value** sent for it, which defaults to the level name; change it only where the model provider's API documentation spells the level differently. Add or delete rows to match what the endpoint supports, keep at least one level besides off, and save. Turning the switch off removes the declaration.
 
@@ -228,7 +228,7 @@ Every switch, its accepted values, and the protocols that take it are listed und
 - **Fetching available models reports neither a `data` array nor a `models` object** — The endpoint's listing is in a format discovery does not read. Enter the models by hand.
 - **The gateway refuses every request although the key and URL are right** — Its request shape differs from OpenAI's. Start with `compat.supportsDeveloperRole: false` and `compat.maxTokensField: max_tokens` on the route.
 - **Only reasoning models fail** — pi-ai sends their system prompt as the `developer` role, which the gateway rejects. Set `compat.supportsDeveloperRole: false`.
-- **The Effort menu does not appear for a model you entered by hand** — It declares no levels. On a custom model API provider, turn on **Reasoning levels** in the model's **Model options**; elsewhere, add `reasoningEfforts` to the model in `cordis.patch.yml`.
+- **The effort slider does not appear for a model you entered by hand** — It declares no levels. On a custom model API provider, turn on **Reasoning levels** in the model's **Model options**; elsewhere, add `reasoningEfforts` to the model in `cordis.patch.yml`.
 - **`off` does not stop a DeepSeek model from thinking** — An empty `off` sends no reasoning field at all, and an endpoint that thinks by default keeps thinking. Set `compat.thinkingFormat: deepseek` on the model or the route.
 - **A compat switch is refused as having no value** — A key written with nothing after the colon. Give it a value, or remove the key to keep the installed catalog's.
 - **An image is refused before sending** — The model declares no image modality. Give a custom provider's model `input: [text, image]`; on DeepSeek's own route, select an image-capable entry from the configured catalog (`deepseek-flash` by default) and confirm that your gateway serves that model with image input.
