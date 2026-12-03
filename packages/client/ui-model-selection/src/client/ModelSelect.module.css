@@ -444,14 +444,14 @@
 }
 
 @media (hover: hover) {
-  .speedButton:hover:enabled,
+  .speedButton:hover:not([aria-disabled='true']),
   .resetButton:hover:enabled,
   .modelButton:hover:enabled {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
 
-.speedButton:disabled,
+.speedButton[aria-disabled='true'],
 .resetButton:disabled,
 .modelButton:disabled {
   color: var(--dsw-alias-label-dimmed);
@@ -627,7 +627,7 @@
   }
 
   .effortParticles::before {
-    animation: effortDrift 5.5s linear infinite;
+    animation: effortDrift 8s linear infinite;
   }
 }
 

@@ -219,7 +219,7 @@ describe('ModelSelect speed', () => {
   ]
   const groups = [{ id: route.provider, name: 'Gateway', models: [
     { id: 'one', name: 'One', reasoning, serviceTiers },
-    { id: 'two', name: 'Two', serviceTiers: [serviceTiers[0]!] },
+    { id: 'two', name: 'Two', reasoning, serviceTiers: [serviceTiers[0]!] },
     { id: 'three', name: 'Three', serviceTiers: [] },
   ] }]
 
@@ -235,18 +235,84 @@ describe('ModelSelect speed', () => {
     return { trigger: screen.getByRole('button', { name: /^选择模型/ }), select }
   }
 
-  it('opens advertised speeds from the model header and returns focus to the speed button', () => {
+  it('cycles between the provider default and its single tier without leaving the panel', async () => {
+    const current = { ...route, model: 'two', reasoningEffort: 'max' }
+    const { trigger, select } = mount(current)
+    fireEvent.click(trigger)
+    const panel = screen.getByRole('dialog')
+    const speed = within(panel).getByRole('button', { name: /速率.*跟随默认/ })
+    expect(speed.hasAttribute('aria-haspopup')).toBe(false)
+    await act(async () => { fireEvent.click(speed) })
+    expect(select).toHaveBeenCalledExactlyOnceWith({ ...current, serviceTier: 'priority', sessionOnly: true })
+    expect(within(panel).getByRole('button', { name: /速率.*快速/ })).toBe(speed)
+    expect(document.activeElement).toBe(speed)
+    fireEvent.keyDown(speed, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(modelButton())
+    fireEvent.keyDown(modelButton(), { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(speed)
+    await act(async () => { fireEvent.click(speed) })
+    expect(select).toHaveBeenCalledTimes(2)
+    expect(select).toHaveBeenLastCalledWith({ ...current, sessionOnly: true })
+    expect(within(panel).getByRole('button', { name: /速率.*跟随默认/ })).toBe(speed)
+    expect(screen.getByRole('dialog')).toBe(panel)
+    expect(screen.queryByRole('menuitemradio')).toBeNull()
+  })
+
+  it('returns an unlisted saved speed to the provider default on the first click', async () => {
+    const current = { ...route, model: 'two', reasoningEffort: 'high' }
+    const { trigger, select } = mount({ ...current, serviceTier: 'retired' })
+    fireEvent.click(trigger)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /速率/ })) })
+    expect(select).toHaveBeenCalledExactlyOnceWith({ ...current, sessionOnly: true })
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /速率.*跟随默认/ })).toBeTruthy()
+  })
+
+  it('blocks speed changes while locked and holds focus through a pending selection', async () => {
+    const current = { ...route, model: 'two' }
+    const directory = createSnapshotStore(state({ current, groups }))
+    const reply = Promise.withResolvers<undefined>()
+    const select = vi.fn(async ({ sessionOnly: _scope, ...selection }: Parameters<ComponentProps<typeof ModelSelect>['select']>[0]) => {
+      directory.set(state({ current, groups, status: 'selecting', pending: selection }))
+      await reply.promise
+      directory.set(state({ current: selection, groups }))
+      return { ok: true as const, value: undefined }
+    })
+    const props = { renderSlot: renderLabel, directory, load: vi.fn(), resolveText, select, t }
+    const { rerender } = render(<ModelSelect {...props} locked={false} available />)
+    fireEvent.click(screen.getByRole('button', { name: /^选择模型/ }))
+    const speed = screen.getByRole('button', { name: /速率/ })
+    act(() => { speed.focus() })
+    rerender(<ModelSelect {...props} locked available />)
+    expect(speed.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(speed)
+    expect(select).not.toHaveBeenCalled()
+    rerender(<ModelSelect {...props} locked={false} available />)
+    act(() => {
+      speed.click()
+      speed.click()
+    })
+    expect(select).toHaveBeenCalledExactlyOnceWith({ ...current, serviceTier: 'priority', sessionOnly: true })
+    expect(speed.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(speed)
+    await act(async () => { reply.resolve(undefined) })
+    expect(screen.getByRole('button', { name: /速率.*快速/ })).toBe(speed)
+    expect(speed.hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  it.each(['Escape', 'Tab'])('opens the speed menu for four choices and returns focus with %s', (key) => {
     const { trigger, select } = mount({ ...route, reasoningEffort: 'high' })
     fireEvent.click(trigger)
     expect(within(modelButton()).getByText('高')).toBeTruthy()
     expect(within(modelButton()).getByText('One')).toBeTruthy()
     expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toBe('高')
-    fireEvent.click(screen.getByRole('button', { name: /速率/ }))
+    const speed = screen.getByRole('button', { name: /速率/ })
+    expect(speed.getAttribute('aria-haspopup')).toBe('menu')
+    fireEvent.click(speed)
     const rows = screen.getAllByRole('menuitemradio')
     expect(rows.map(row => row.textContent)).toEqual(['跟随默认', '快速（Fast）', '极速（Ultrafast）', 'Night shift'])
     expect(rows[0]!.getAttribute('aria-checked')).toBe('true')
     expect(document.activeElement).toBe(rows[0])
-    fireEvent.keyDown(rows[0]!, { key: 'Escape' })
+    fireEvent.keyDown(rows[0]!, { key, shiftKey: key === 'Tab' })
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /速率/ }))
     expect(select).not.toHaveBeenCalled()
   })
@@ -285,14 +351,7 @@ describe('ModelSelect speed', () => {
       fireEvent.click(screen.getByRole('menuitemradio', { name }))
       await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
       expect(select).toHaveBeenLastCalledWith({ provider: route.provider, model, ...tier })
-      if (model === 'two') {
-        fireEvent.click(trigger)
-        fireEvent.click(screen.getByRole('button', { name: /速率.*快速/ }))
-        expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['跟随默认', '快速（Fast）'])
-        fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true })
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: /速率/ }))
-        fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-      }
+      if (model === 'two') expect(trigger.querySelector('[data-speed="fast"]')).not.toBeNull()
     }
     fireEvent.click(trigger)
     expect(screen.queryByRole('button', { name: /速率/ })).toBeNull()

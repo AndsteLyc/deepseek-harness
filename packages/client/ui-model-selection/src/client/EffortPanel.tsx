@@ -1,5 +1,5 @@
 /** Reasoning-effort preview and controls for the composer's current model. */
-import { type CSSProperties, type PointerEvent, type ReactNode, useRef, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useCallback, useRef, useState } from 'react'
 import { IconChevronRightOutlineRegular, IconRefreshOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ModelKey } from './locales.ts'
@@ -41,6 +41,7 @@ interface PanelProps extends PropsLocale<'model'> {
   effortLabel: string | undefined
   speed: ReturnType<typeof speedIndicator>
   speedLabel: string | undefined
+  showSpeedMenu: boolean
   disabled: boolean
   pending: boolean
   canReset: boolean
@@ -55,7 +56,7 @@ interface PanelProps extends PropsLocale<'model'> {
  * @param props - model label, current catalog choices and setting actions.
  * @returns the effort header, model and speed actions, and native range control.
  */
-export function EffortPanel({ children, efforts, effort, effortLabel, speed, speedLabel, disabled, pending, canReset,
+export function EffortPanel({ children, efforts, effort, effortLabel, speed, speedLabel, showSpeedMenu, disabled, pending, canReset,
   onModel, onSpeed, onReset, onEffort, t }: PanelProps) {
   const [preview, setPreview] = useState<number | null>(null)
   const [hovered, setHovered] = useState<{ stop: number; onDot: boolean } | null>(null)
@@ -66,7 +67,14 @@ export function EffortPanel({ children, efforts, effort, effortLabel, speed, spe
   const rawLabel = (preview === null ? efforts[selected]?.name : efforts[preview]?.name) ?? effortLabel
   const level = rawLabel === undefined ? undefined : levelNames.get(rawLabel.trim().toLowerCase())
   const label = level === undefined ? rawLabel : t(level)
-  const position: CSSProperties & Record<'--effort-progress', number> = { '--effort-progress': max > 0 ? index / max : 0 }
+  const progress = max > 0 ? Math.min(index / max, 1) : 0
+  const position: CSSProperties & Record<'--effort-progress', number> = { '--effort-progress': progress }
+  const syncParticleSpeed = useCallback((element: { getAnimations?: Element['getAnimations'] } | null) => {
+    // Changing the playback rate preserves the particle positions between stops.
+    for (const drift of element?.getAnimations?.({ subtree: true }) ?? []) {
+      drift.updatePlaybackRate(8 / (8 - 5 * progress))
+    }
+  }, [progress])
   const updateHover = (event: PointerEvent<HTMLInputElement>): void => {
     if (event.pointerType === 'touch' || event.buttons !== 0 || disabled || pending || max <= 0) {
       setHovered(null)
@@ -100,7 +108,8 @@ export function EffortPanel({ children, efforts, effort, effortLabel, speed, spe
   return <>
     <div className={css.panelHeader}>
       {speedLabel !== undefined && <Tooltip label={speedLabel} side="top" delayMs={500} portal>
-        <button type="button" data-model-pane="speed" className={css.speedButton} aria-label={speedLabel} onClick={onSpeed}>
+        <button type="button" data-model-pane="speed" className={css.speedButton} aria-label={speedLabel}
+          aria-haspopup={showSpeedMenu ? 'menu' : undefined} aria-disabled={(!showSpeedMenu && (disabled || pending)) || undefined} onClick={onSpeed}>
           <SpeedBolt speed={speed} />
         </button>
       </Tooltip>}
@@ -119,7 +128,8 @@ export function EffortPanel({ children, efforts, effort, effortLabel, speed, spe
     </div>
     {max >= 0 && <div className={css.effortSlider} style={position}>
       <div className={css.effortMarks} aria-hidden="true">
-        <div className={css.effortParticles} />
+        <div className={css.effortParticles} ref={syncParticleSpeed}
+          onAnimationStart={event => syncParticleSpeed(event.currentTarget)} />
         {efforts.map((option, i) => <i key={option.id === undefined ? 'default' : `id:${option.id}`}
           data-filled={i <= index ? '' : undefined} data-hovered={hovered?.stop === i && hovered.onDot && i !== index ? '' : undefined} />)}
       </div>

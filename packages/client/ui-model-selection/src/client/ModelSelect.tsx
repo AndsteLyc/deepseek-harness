@@ -1,6 +1,6 @@
 /**
  * Composer model selection shares the Session directory and submission path with /model.
- * The root panel previews reasoning efforts and opens the provider catalog or speed menu.
+ * The root panel previews reasoning efforts and cycles through up to three speed choices.
  * A failed selection keeps the panel open and reports the error in the composer toast.
  */
 import {
@@ -166,6 +166,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
   const speedLabel = selectedTier === undefined ? currentTier ?? t('speed.default') : tierLabel(selectedTier.name)
   const speed = speedIndicator(selectedTier?.name)
   const speedChoices = [{ id: undefined, label: t('speed.default') }, ...(serviceTiers ?? []).map(tier => ({ id: tier.id, label: tierLabel(tier.name) }))]
+  const showSpeedMenu = speedChoices.length > 3
   const efforts = reasoning?.efforts.length ? [
     ...(reasoning.defaultEffort === undefined ? [{ id: undefined, name: t('effort.providerDefault') }] : []),
     ...reasoning.efforts,
@@ -403,16 +404,18 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     })
   }
 
-  const submit = (request: Parameters<ModelSelectInjected['select']>[0], keepPanelOpen = false): void => {
+  const submit = (request: Parameters<ModelSelectInjected['select']>[0], panelControl?: 'effort' | 'speed'): void => {
     lastActionRef.current = 'select'
-    if (keepPanelOpen) {
+    if (panelControl === 'effort') {
       focusEffortControl()
+    } else if (panelControl === 'speed') {
+      menuRef.current?.querySelector<HTMLButtonElement>('[data-model-pane="speed"]')?.focus()
     } else {
       // Disabled model and speed rows cannot retain focus while a selection is pending.
       setSelectionFocus(true)
       triggerRef.current?.focus()
     }
-    void select(request).then(result => settleSelection(result, keepPanelOpen))
+    void select(request).then(result => settleSelection(result, panelControl !== undefined))
   }
 
   const choose = (selection: ModelSelection): void => {
@@ -425,15 +428,25 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
   }
 
   const chooseSetting = (field: 'serviceTier' | 'reasoningEffort', value: string | undefined): void => {
-    if (locked || busy || state.current === null) return
+    if (locked || props.directory.getSnapshot().pending !== null || state.current === null) return
     if (state.current[field] === value) {
-      if (field === 'serviceTier') closeAfterSelection()
+      if (pane === 'speed') closeAfterSelection()
       return
     }
     const { [field]: _previous, ...otherSettings } = state.current
     const selection = value === undefined ? otherSettings : { ...otherSettings, [field]: value }
-    if (field === 'serviceTier') submit({ ...selection, sessionOnly: true })
-    else submit(selection, true)
+    if (field === 'serviceTier') submit({ ...selection, sessionOnly: true }, pane === 'root' ? 'speed' : undefined)
+    else submit(selection, 'effort')
+  }
+
+  const changeSpeed = (): void => {
+    if (showSpeedMenu) {
+      drill('speed')
+      return
+    }
+    const currentIndex = speedChoices.findIndex(choice => choice.id === currentTier)
+    const nextIndex = (currentIndex + 1) % speedChoices.length
+    chooseSetting('serviceTier', speedChoices[nextIndex]?.id)
   }
 
   const waiting = currentChoice === undefined && state.status === 'loading'
@@ -519,7 +532,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
                 efforts={efforts} effort={panelEffort} effortLabel={effortLabel}
                 speed={speed} speedLabel={hasSpeed ? `${t('menu.speed')} · ${speedLabel}` : undefined}
                 disabled={locked} pending={busy} canReset={effectiveEffort !== reasoning?.defaultEffort}
-                onModel={() => { drill('model') }} onSpeed={() => { drill('speed') }}
+                onModel={() => { drill('model') }} onSpeed={changeSpeed} showSpeedMenu={showSpeedMenu}
                 onReset={() => { chooseSetting('reasoningEffort', reasoning?.defaultEffort) }}
                 onEffort={(value) => { chooseSetting('reasoningEffort', value) }} t={t}>
                 {currentChoice === undefined ? modelLabel : renderModelLabel(props, currentChoice.group.provider, currentChoice.model, 'menu', true)}
