@@ -401,13 +401,14 @@ describe.skipIf(webSnapshotMode() === 'record').each([
   it.runIf(engine === chromium)('keeps the effort slider selectable by touch on zoomed short viewports', async () => {
     const cdp = await page.context().newCDPSession(page)
     try {
+      await page.setViewportSize({ width: 402, height: 500 })
+      await page.getByRole('button', { name: /^选择模型/ }).click()
+      const menu = page.getByRole('dialog', { name: '模型与推理等级', exact: true })
+      const slider = menu.getByRole('slider')
+      expect(await slider.getAttribute('max')).toBe('7')
       for (const [height, side, effort] of [[500, 'end', 'max'], [350, 'start', undefined]] as const) {
         await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
         await page.setViewportSize({ width: 402, height })
-        await page.getByRole('button', { name: /^选择模型/ }).click()
-        const menu = page.getByRole('dialog', { name: '模型与推理等级', exact: true })
-        const slider = menu.getByRole('slider')
-        expect(await slider.getAttribute('max')).toBe('7')
         await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2.5 })
         await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBe(2.5)
         const target = await slider.evaluate((node, side) => {
@@ -446,7 +447,8 @@ describe.skipIf(webSnapshotMode() === 'record').each([
         await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({
           provider: 'origin-gateway', model: 'origin-large', ...(effort && { reasoningEffort: effort }),
         })
-        await menu.waitFor({ state: 'detached' })
+        await expect.poll(() => menu.getAttribute('aria-busy')).toBe('false')
+        expect(await slider.getAttribute('aria-valuetext')).toBe(effort === 'max' ? '最高' : '默认')
       }
     } finally {
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })

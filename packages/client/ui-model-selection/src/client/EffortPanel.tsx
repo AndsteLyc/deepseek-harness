@@ -1,5 +1,5 @@
 /** Reasoning-effort preview and controls for the composer's current model. */
-import { type CSSProperties, type ReactNode, useRef, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useRef, useState } from 'react'
 import { IconChevronRightOutlineRegular, IconRefreshOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ModelKey } from './locales.ts'
@@ -42,6 +42,7 @@ interface PanelProps extends PropsLocale<'model'> {
   speed: ReturnType<typeof speedIndicator>
   speedLabel: string | undefined
   disabled: boolean
+  pending: boolean
   canReset: boolean
   onModel(): void
   onSpeed(): void
@@ -54,9 +55,10 @@ interface PanelProps extends PropsLocale<'model'> {
  * @param props - model label, current catalog choices and setting actions.
  * @returns the effort header, model and speed actions, and native range control.
  */
-export function EffortPanel({ children, efforts, effort, effortLabel, speed, speedLabel, disabled, canReset,
+export function EffortPanel({ children, efforts, effort, effortLabel, speed, speedLabel, disabled, pending, canReset,
   onModel, onSpeed, onReset, onEffort, t }: PanelProps) {
   const [preview, setPreview] = useState<number | null>(null)
+  const [hovered, setHovered] = useState<{ stop: number; onDot: boolean } | null>(null)
   const pointer = useRef<number | null>(null)
   const selected = efforts.findIndex(option => option.id === effort)
   const index = preview ?? Math.max(0, selected)
@@ -64,10 +66,32 @@ export function EffortPanel({ children, efforts, effort, effortLabel, speed, spe
   const rawLabel = (preview === null ? efforts[selected]?.name : efforts[preview]?.name) ?? effortLabel
   const level = rawLabel === undefined ? undefined : levelNames.get(rawLabel.trim().toLowerCase())
   const label = level === undefined ? rawLabel : t(level)
-  const position: CSSProperties & Record<'--effort-position', string> = { '--effort-position': `${max > 0 ? index / max * 100 : 0}%` }
+  const position: CSSProperties & Record<'--effort-progress', number> = { '--effort-progress': max > 0 ? index / max : 0 }
+  const updateHover = (event: PointerEvent<HTMLInputElement>): void => {
+    if (event.pointerType === 'touch' || event.buttons !== 0 || disabled || pending || max <= 0) {
+      setHovered(null)
+      return
+    }
+    const input = event.currentTarget
+    const { left, top, width, height } = input.getBoundingClientRect()
+    const radius = height / 2
+    const step = (width - height) / max
+    const x = event.clientX - left - radius
+    const y = event.clientY - top - radius
+    const distance = (stop: number) => Math.hypot(x - stop * step, y)
+    const nearest = Math.max(0, Math.min(max, Math.round(x / step)))
+    const stop = distance(input.valueAsNumber) <= radius ? input.valueAsNumber : nearest
+    const distanceToStop = distance(stop)
+    if (distanceToStop <= radius) {
+      const onDot = distanceToStop <= 4
+      if (hovered?.stop !== stop || hovered.onDot !== onDot) setHovered({ stop, onDot })
+    } else {
+      setHovered(null)
+    }
+  }
   const commit = (next: number): void => {
     const choice = efforts[next]
-    if (!disabled && choice !== undefined && next !== selected) onEffort(choice.id)
+    if (!disabled && !pending && choice !== undefined && next !== selected) onEffort(choice.id)
   }
   const cancelPreview = (): void => {
     pointer.current = null
@@ -80,37 +104,44 @@ export function EffortPanel({ children, efforts, effort, effortLabel, speed, spe
           <SpeedBolt speed={speed} />
         </button>
       </Tooltip>}
-      <div className={css.panelSummary}>
-        {label !== undefined && <div className={css.effortValue}>{label}</div>}
-        <button type="button" data-model-pane="model" className={css.modelButton} onClick={onModel}>
+      <button type="button" data-model-pane="model" className={css.modelButton} onClick={onModel}>
+        {label !== undefined && <span className={css.effortValue} aria-hidden={max >= 0 || undefined}>{label}</span>}
+        <span className={css.modelButtonRow}>
           <span className={css.modelButtonLabel}>{children}</span>
           <IconChevronRightOutlineRegular size={12} className={css.cellChevron} />
-        </button>
-      </div>
+        </span>
+      </button>
       {max >= 0 && <Tooltip label={t('effort.reset')} side="top" delayMs={500} portal>
-        <button type="button" className={css.resetButton} aria-label={t('effort.reset')} disabled={disabled || !canReset} onClick={onReset}>
+        <button type="button" className={css.resetButton} aria-label={t('effort.reset')} disabled={disabled || pending || !canReset} onClick={onReset}>
           <IconRefreshOutlineRegular size={16} />
         </button>
       </Tooltip>}
     </div>
     {max >= 0 && <div className={css.effortSlider} style={position}>
       <div className={css.effortMarks} aria-hidden="true">
-        {efforts.map((option, i) => <i key={option.id === undefined ? 'default' : `id:${option.id}`} data-filled={i <= index ? '' : undefined} />)}
+        <div className={css.effortParticles} />
+        {efforts.map((option, i) => <i key={option.id === undefined ? 'default' : `id:${option.id}`}
+          data-filled={i <= index ? '' : undefined} data-hovered={hovered?.stop === i && hovered.onDot && i !== index ? '' : undefined} />)}
       </div>
       <input type="range" className={css.effortInput} min={0} max={max} step={1} value={index}
-        aria-label={t('effort.choose')} aria-valuetext={label} disabled={disabled || max === 0}
-        onPointerDown={(event) => {
+        aria-label={t('effort.choose')} aria-valuetext={label} disabled={disabled || max === 0} aria-disabled={pending || undefined}
+        data-hovered={hovered?.stop === index ? '' : undefined} onPointerEnter={updateHover} onPointerMove={updateHover}
+        onPointerLeave={() => { setHovered(null) }} onPointerDown={(event) => {
+          setHovered(null)
+          if (pending) { event.preventDefault(); return }
           if (event.button > 0 || pointer.current !== null) return
           // The native thumb owns capture so WebKit continues emitting input while dragging.
           pointer.current = event.pointerId
         }}
         onChange={(event) => {
+          if (pending) return
           const next = event.currentTarget.valueAsNumber
           if (pointer.current === null) commit(next)
           else setPreview(next)
         }}
         onPointerUp={(event) => {
           if (pointer.current !== event.pointerId) return
+          updateHover(event)
           cancelPreview()
           commit(event.currentTarget.valueAsNumber)
         }}
@@ -123,10 +154,14 @@ export function EffortPanel({ children, efforts, effort, effortLabel, speed, spe
             case 'End': next = max; break
             case 'ArrowUp': case 'ArrowRight': next = Math.min(index + 1, max); break
             case 'ArrowDown': case 'ArrowLeft': next = Math.max(index - 1, 0); break
+            case 'PageUp': case 'PageDown':
+              if (pending) event.preventDefault()
+              return
             default: return
           }
           event.preventDefault()
           event.stopPropagation()
+          setHovered(null)
           commit(next)
         }}
       />

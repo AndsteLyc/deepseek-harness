@@ -31,7 +31,7 @@ The DeepSeek account and API-key routes appear as separate provider groups, each
 
 When no model is selected or the saved selection is absent from the catalog, the composer shows “Select model” in regular weight and hides the reasoning effort caption. Clicking it opens the model list directly; Escape and Shift+Tab close it. An empty catalog hides the model menu from display and the accessibility tree and displays “No models available.” in a status region.
 
-Click the model and effort in the composer or press `Ctrl+Shift+M` to open the panel. Click the model name below the effort to open the model list. Drag the slider to preview an advertised effort and release to select it, or use the arrow keys on the slider. The reset button restores the model's default effort.
+Open the panel with the composer's model button or `Ctrl+Shift+M`. Click anywhere on the heading showing the effort and model name to open the model list. Drag the slider to preview a level and release to apply it, or use the arrow keys. Reset restores the model's default effort. The panel stays open after slider adjustments and resets.
 
 In the model list, the arrow keys navigate and Enter selects the highlighted model. Escape returns to the panel, and Escape again closes it. Desktop search takes focus when displayed. On touch devices, tap the search field to type. A pending selection shows a spinner on the trigger. If the Host rejects the selection, the panel stays open and a notification at the composer reports the error.
 

@@ -196,7 +196,21 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
     await trigger.click()
     const speed = page.getByRole('button', { name: /^速率/ })
-    expect(await page.getByRole('slider').isDisabled()).toBe(true)
+    const panel = page.getByRole('dialog', { name: '模型、推理等级与速率' })
+    const title = panel.getByRole('button', { name: NAME, exact: true })
+    const reset = panel.getByRole('button', { name: '重置推理强度' })
+    const slider = panel.getByRole('slider')
+    const [effortBox, speedIcon, resetIcon, sliderBox, speedBox, resetBox] = await Promise.all([
+      title.getByText('高', { exact: true }), speed.locator('svg'), reset.locator('svg'), slider, speed, reset,
+    ].map(control => control.boundingBox()))
+    if (!effortBox || !speedIcon || !resetIcon || !sliderBox || !speedBox || !resetBox) throw new Error('Model header controls are hidden')
+    const effortCenter = effortBox.y + effortBox.height / 2
+    for (const icon of [speedIcon, resetIcon]) {
+      expect(Math.abs(icon.y + icon.height / 2 - effortCenter)).toBeLessThan(1)
+    }
+    expect(speedBox.x).toBeLessThan(sliderBox.x)
+    expect(resetBox.x + resetBox.width).toBeGreaterThan(sliderBox.x + sliderBox.width)
+    expect(await slider.isDisabled()).toBe(true)
     expect(await speed.locator('svg').getAttribute('fill')).toBe('none')
     expect(await speed.getAttribute('aria-label')).toContain('跟随默认')
     await speed.click()

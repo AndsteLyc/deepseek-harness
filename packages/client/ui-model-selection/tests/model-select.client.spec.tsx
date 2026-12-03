@@ -238,7 +238,8 @@ describe('ModelSelect speed', () => {
   it('opens advertised speeds from the model header and returns focus to the speed button', () => {
     const { trigger, select } = mount({ ...route, reasoningEffort: 'high' })
     fireEvent.click(trigger)
-    expect(modelButton().textContent).toBe('One')
+    expect(within(modelButton()).getByText('高')).toBeTruthy()
+    expect(within(modelButton()).getByText('One')).toBeTruthy()
     expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toBe('高')
     fireEvent.click(screen.getByRole('button', { name: /速率/ }))
     const rows = screen.getAllByRole('menuitemradio')
@@ -253,21 +254,24 @@ describe('ModelSelect speed', () => {
   it('applies speed to this session, keeps it across effort changes, and clears it for the provider default', async () => {
     const { trigger, select } = mount({ ...route, reasoningEffort: 'high' })
     const pickSpeed = async (choice: string) => {
-      fireEvent.click(trigger)
       fireEvent.click(screen.getByRole('button', { name: /速率/ }))
       fireEvent.click(screen.getByRole('menuitemradio', { name: choice }))
       await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
     }
+    fireEvent.click(trigger)
     await pickSpeed('快速（Fast）')
     expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'high', serviceTier: 'priority', sessionOnly: true })
     expect(trigger.querySelector('[data-speed="fast"]')).not.toBeNull()
     fireEvent.click(trigger)
-    fireEvent.keyDown(screen.getByRole('slider'), { key: 'End' })
-    await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
+    const slider = screen.getByRole('slider')
+    await act(async () => { fireEvent.keyDown(slider, { key: 'End' }) })
+    expect(screen.getByRole('slider')).toBe(slider)
+    expect(document.activeElement).toBe(slider)
     expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'max', serviceTier: 'priority' })
     await pickSpeed('极速（Ultrafast）')
     expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'max', serviceTier: 'ultra', sessionOnly: true })
     expect(trigger.querySelector('[data-speed="ultrafast"]')).not.toBeNull()
+    fireEvent.click(trigger)
     await pickSpeed('跟随默认')
     expect(trigger.querySelector('[data-speed="fast"], [data-speed="ultrafast"]')).toBeNull()
     expect(select).toHaveBeenLastCalledWith({ ...route, reasoningEffort: 'max', sessionOnly: true })
@@ -325,16 +329,17 @@ describe('ModelSelect reasoning effort', () => {
     fireEvent.input(slider, { target: { value: '2' } })
     expect(slider.getAttribute('aria-valuetext')).toBe('最高')
     expect(select).not.toHaveBeenCalled()
-    fireEvent.pointerUp(slider, { pointerId: 1, button: 0 })
-    await waitFor(() => {
-      expect(select).toHaveBeenCalledExactlyOnceWith({
-        provider: 'deepseek-official',
-        model: 'deepseek-v4-flash',
-        reasoningEffort: 'max',
-      })
-      expect(trigger.getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4-Flash，推理等级 Max')
-      expect(document.activeElement).toBe(trigger)
+    await act(async () => { fireEvent.pointerUp(slider, { pointerId: 1, button: 0 }) })
+    expect(screen.getByRole('slider')).toBe(slider)
+    expect(document.activeElement).toBe(slider)
+    expect(trigger.getAttribute('aria-label')).toBe('选择模型，当前 DeepSeek-V4-Flash，推理等级 Max')
+    fireEvent.keyDown(slider, { key: 'End' })
+    fireEvent.pointerDown(slider, { pointerId: 2, button: 0 })
+    fireEvent.pointerUp(slider, { pointerId: 2, button: 0 })
+    expect(select).toHaveBeenCalledExactlyOnceWith({
+      provider: 'deepseek-official', model: 'deepseek-v4-flash', reasoningEffort: 'max',
     })
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('offers provider default only when the adapter does not configure a model default', () => {
@@ -381,14 +386,21 @@ describe('ModelSelect reasoning effort', () => {
       id: 'one', name: 'One', reasoning: { efforts: reasoning.efforts, ...(defaultEffort && { defaultEffort }) },
       serviceTiers: [{ id: 'priority', name: 'Fast' }],
     }] }]
-    const select = vi.fn().mockResolvedValue({ ok: true, value: undefined })
-    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={createSnapshotStore(state({ current, groups }))}
+    const directory = createSnapshotStore(state({ current, groups }))
+    const select = vi.fn(async (selection: ModelSelection) => {
+      directory.set(state({ current: selection, groups }))
+      return { ok: true as const, value: undefined }
+    })
+    render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory}
       load={vi.fn()} resolveText={resolveText} select={select} t={t} />)
-    const trigger = screen.getByRole('button', { name: /^选择模型/ })
-    fireEvent.click(trigger)
-    fireEvent.click(screen.getByRole('button', { name: /重置/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^选择模型/ }))
+    const panel = screen.getByRole('dialog')
+    const reset = within(panel).getByRole<HTMLButtonElement>('button', { name: /重置/ })
+    await act(async () => { fireEvent.click(reset) })
     expect(select).toHaveBeenCalledExactlyOnceWith({ provider: 'gateway', model: 'one', serviceTier: 'priority', ...expected })
-    await waitFor(() => { expect(trigger.getAttribute('aria-expanded')).toBe('false') })
+    expect(screen.getByRole('dialog')).toBe(panel)
+    expect(reset.disabled).toBe(true)
+    expect(within(panel).getByRole('slider').getAttribute('aria-valuetext')).toBe(defaultEffort ? '高' : '默认')
   })
 
   it('opens model choices without exposing a saved route absent from the catalog', () => {
@@ -551,20 +563,36 @@ describe('ModelSelect reasoning effort', () => {
     expect(trigger.getAttribute('aria-busy')).toBe('false')
   })
 
-  it('disables the effort slider and marks the trigger busy until selection settles', () => {
+  it('keeps keyboard focus during an effort request and honors Escape before it settles', async () => {
     const directory = createSnapshotStore<ModelDirectoryState>(state())
+    let settle!: () => void
     const select = vi.fn((selection: ModelSelection) => {
       directory.set(state({ status: 'selecting', pending: selection }))
-      return new Promise<undefined>(() => {})
+      return new Promise<{ ok: true; value: undefined }>((resolve) => {
+        settle = () => {
+          directory.set(state({ current: selection }))
+          resolve({ ok: true, value: undefined })
+        }
+      })
     })
     render(<ModelSelect renderSlot={renderLabel} locked={false} available directory={directory} load={vi.fn()}
       resolveText={resolveText} select={select} t={t} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /选择模型|当前/ }))
-    const slider = screen.getByRole('slider') as HTMLInputElement
+    const trigger = screen.getByRole('button', { name: /^选择模型/ })
+    fireEvent.click(trigger)
+    const slider = screen.getByRole('slider')
     fireEvent.keyDown(slider, { key: 'End' })
-    expect(slider.disabled).toBe(true)
-    expect(screen.getByRole('button', { name: /^选择模型/ }).getAttribute('aria-busy')).toBe('true')
+    expect(trigger.getAttribute('aria-busy')).toBe('true')
+    expect(slider.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(slider)
+    fireEvent.keyDown(slider, { key: 'Home' })
+    expect(select).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(slider, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => { settle() })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(trigger.getAttribute('aria-busy')).toBe('false')
+    expect(document.activeElement).toBe(trigger)
   })
 
   it('anchors the body portal with CSS and closes only on truly-outside mousedown', () => {

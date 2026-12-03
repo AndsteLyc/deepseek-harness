@@ -203,6 +203,11 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
   // keyboard navigation remains available.
   const paneFocus = useRef<'drill' | Exclude<Pane, 'root'> | null>(null)
   const previousShowSearch = useRef(showSearch)
+  const focusEffortControl = (): void => {
+    const target = menuRef.current?.querySelector<HTMLElement>('input[type="range"]:enabled')
+      ?? menuRef.current?.querySelector<HTMLElement>('[data-model-pane="model"]')
+    target?.focus()
+  }
   useEffect(() => {
     const changedSearchMode = previousShowSearch.current !== showSearch
     previousShowSearch.current = showSearch
@@ -211,9 +216,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     if (!open || intent === null) return
     if (intent === 'drill') {
       if (pane === 'root') {
-        const target = menuRef.current?.querySelector<HTMLElement>('input[type="range"]:enabled')
-          ?? menuRef.current?.querySelector<HTMLElement>('[data-model-pane="model"]')
-        target?.focus()
+        focusEffortControl()
         return
       }
       if (pane === 'model' && showSearch && !isMobileDevice()) {
@@ -384,10 +387,10 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     close()
   }
 
-  const settleSelection = (result: Awaited<ReturnType<ModelSelectInjected['select']>>): void => {
+  const settleSelection = (result: Awaited<ReturnType<ModelSelectInjected['select']>>, keepPanelOpen: boolean): void => {
     if (result === undefined) return
     if (result.ok) {
-      if (rootRef.current !== null) closeAfterSelection()
+      if (!keepPanelOpen && rootRef.current !== null) closeAfterSelection()
       return
     }
     const { error } = result
@@ -400,12 +403,16 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     })
   }
 
-  const submit = (request: Parameters<ModelSelectInjected['select']>[0]): void => {
+  const submit = (request: Parameters<ModelSelectInjected['select']>[0], keepPanelOpen = false): void => {
     lastActionRef.current = 'select'
-    // Disabled option rows cannot retain focus while a selection is pending.
-    setSelectionFocus(true)
-    triggerRef.current?.focus()
-    void select(request).then(settleSelection)
+    if (keepPanelOpen) {
+      focusEffortControl()
+    } else {
+      // Disabled model and speed rows cannot retain focus while a selection is pending.
+      setSelectionFocus(true)
+      triggerRef.current?.focus()
+    }
+    void select(request).then(result => settleSelection(result, keepPanelOpen))
   }
 
   const choose = (selection: ModelSelection): void => {
@@ -420,12 +427,13 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
   const chooseSetting = (field: 'serviceTier' | 'reasoningEffort', value: string | undefined): void => {
     if (locked || busy || state.current === null) return
     if (state.current[field] === value) {
-      closeAfterSelection()
+      if (field === 'serviceTier') closeAfterSelection()
       return
     }
     const { [field]: _previous, ...otherSettings } = state.current
     const selection = value === undefined ? otherSettings : { ...otherSettings, [field]: value }
-    submit(field === 'serviceTier' ? { ...selection, sessionOnly: true } : selection)
+    if (field === 'serviceTier') submit({ ...selection, sessionOnly: true })
+    else submit(selection, true)
   }
 
   const waiting = currentChoice === undefined && state.status === 'loading'
@@ -510,7 +518,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
               <EffortPanel key={JSON.stringify([currentChoice?.group.id, currentChoice?.model.id, efforts.map(effort => effort.id)])}
                 efforts={efforts} effort={panelEffort} effortLabel={effortLabel}
                 speed={speed} speedLabel={hasSpeed ? `${t('menu.speed')} · ${speedLabel}` : undefined}
-                disabled={locked || busy} canReset={effectiveEffort !== reasoning?.defaultEffort}
+                disabled={locked} pending={busy} canReset={effectiveEffort !== reasoning?.defaultEffort}
                 onModel={() => { drill('model') }} onSpeed={() => { drill('speed') }}
                 onReset={() => { chooseSetting('reasoningEffort', reasoning?.defaultEffort) }}
                 onEffort={(value) => { chooseSetting('reasoningEffort', value) }} t={t}>
