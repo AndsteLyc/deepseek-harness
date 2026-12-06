@@ -458,10 +458,12 @@
   cursor: default;
 }
 
+/* Stardust motion is adapted from dsh-codex-effort-slider. See effortMotion.ts for attribution. */
 .effortSlider {
   --thumb-size: 30px;
-  --track-filled: var(--dsw-alias-label-primary);
-  --track-empty: var(--dsw-alias-bg-overlay);
+  --track-empty: var(--dsw-alias-interactive-bg-active);
+  --effort-blue: var(--dsw-alias-state-business-primary);
+  --effort-violet: var(--dsw-alias-state-done-primary);
   position: relative;
   flex: none;
   height: var(--thumb-size);
@@ -479,6 +481,7 @@
   border-radius: 999px;
   corner-shape: round;
   background: var(--track-empty);
+  box-shadow: 0 0 calc(16px * var(--effort-energy)) color-mix(in srgb, var(--effort-violet) 35%, transparent);
   pointer-events: none;
 }
 
@@ -488,29 +491,71 @@
   inset: 0 auto 0 0;
   width: calc(var(--thumb-size) / 2 + (100% - var(--thumb-size)) * var(--effort-progress));
   overflow: hidden;
-  background: var(--track-filled);
+  isolation: isolate;
+  background: var(--effort-blue);
+  pointer-events: none;
+}
+
+/* Keep tint layers on separate boxes so each box paints a single gradient. */
+.effortParticles::before,
+.effortParticles::after,
+.effortEnergy,
+.effortEnergy::before,
+.effortStarField {
+  position: absolute;
+  inset: 0;
+}
+
+.effortParticles::before,
+.effortParticles::after,
+.effortEnergy::before {
+  content: '';
+}
+
+.effortParticles::before {
+  background: linear-gradient(90deg, transparent, var(--effort-violet));
+  opacity: var(--effort-violet-amount);
+}
+
+.effortParticles::after {
+  background: linear-gradient(90deg, transparent, var(--dsw-alias-hovercard-bg));
+  opacity: calc(0.5 * var(--effort-depth));
+}
+
+.effortEnergy {
+  z-index: 1;
+  background: linear-gradient(90deg, var(--effort-violet), transparent 76%);
+  opacity: calc(0.32 * var(--effort-energy));
+}
+
+.effortEnergy::before {
+  display: none;
+  background: linear-gradient(100deg, transparent 18%, var(--dsw-alias-label-on-color) 50%, transparent 82%);
+  opacity: 0.58;
 }
 
 .effortMarks > i {
   position: relative;
-  color: var(--dsw-alias-label-caption);
+  flex: none;
+  width: 0;
+  color: color-mix(in srgb, var(--dsw-alias-label-primary) 24%, transparent);
 }
 
 .effortMarks > i[data-filled] {
-  color: var(--dsw-alias-label-primary-inverted);
-  opacity: 0;
+  color: color-mix(in srgb, var(--dsw-alias-label-primary-inverted) 46%, transparent);
 }
 
 .effortMarks > i::before {
   content: '';
   position: absolute;
-  top: -2px;
-  left: -2px;
-  width: 4px;
-  height: 4px;
+  top: 50%;
+  left: 0;
+  width: 3px;
+  height: 3px;
   border-radius: 50%;
   corner-shape: round;
   background: currentColor;
+  transform: translate(-50%, -50%);
 }
 
 .effortInput {
@@ -572,11 +617,15 @@
   }
 
   .effortMarks > i[data-hovered] {
-    opacity: 0.65;
+    color: var(--dsw-alias-label-secondary);
+  }
+
+  .effortMarks > i[data-hovered][data-filled] {
+    color: var(--dsw-alias-label-primary-inverted);
   }
 
   .effortMarks > i[data-hovered]::before {
-    transform: scale(2);
+    transform: translate(-50%, -50%) scale(1.67);
   }
 }
 
@@ -594,23 +643,36 @@
   outline-offset: 2px;
 }
 
-/* An extra tile keeps the specks moving left without a seam at the loop boundary. */
-.effortParticles::before {
-  --particle-tile: 128px;
-  --faint-speck: color-mix(in srgb, currentColor 55%, transparent);
+.effortStarField {
+  z-index: 2;
+  color: var(--dsw-alias-label-on-color);
+  opacity: var(--effort-star-opacity);
+}
+
+.effortSlider:not([data-effort-energy]) .effortStarField {
+  visibility: hidden;
+}
+
+.effortStar {
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  margin-top: -1.5px;
+}
+
+.effortStar::before {
   content: '';
   position: absolute;
-  inset: 0 calc(0px - var(--particle-tile)) 0 0;
-  color: var(--dsw-alias-label-primary-inverted);
-  opacity: 0.45;
-  background-image:
-    radial-gradient(circle at 9px 62%, var(--faint-speck) 0.7px, transparent 1.6px),
-    radial-gradient(circle at 36px 25%, currentColor 0.6px, transparent 1.3px),
-    radial-gradient(circle at 54px 78%, currentColor 1px, transparent 2px),
-    radial-gradient(circle at 89px 42%, var(--faint-speck) 0.8px, transparent 1.5px),
-    radial-gradient(circle at 114px 68%, currentColor 0.65px, transparent 1.4px);
-  background-size: var(--particle-tile) 100%;
-  background-repeat: repeat-x;
+  left: var(--star-rest-x);
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: currentColor;
+  box-shadow: 0 0 4px color-mix(in srgb, currentColor 85%, transparent);
+  opacity: var(--star-opacity);
+  transform: scale(var(--star-scale));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -626,11 +688,34 @@
     transition: transform 120ms ease-out;
   }
 
-  .effortParticles::before {
-    animation: effortDrift 8s linear infinite;
+  .effortStar {
+    animation-name: effortDrift;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+
+  .effortStar::before {
+    left: 100%;
+  }
+
+  .effortEnergy::before {
+    display: block;
+    animation: effortSweep 2.4s linear infinite;
+  }
+
+  .effortSlider:not([data-effort-energy]) .effortStar,
+  .effortSlider:not([data-effort-energy]) .effortEnergy::before {
+    animation-play-state: paused;
   }
 }
 
 @keyframes effortDrift {
-  to { transform: translateX(calc(0px - var(--particle-tile))); }
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  6%, 94% { opacity: 1; }
+  100% { transform: translate3d(-100%, 0, 0); opacity: 0; }
+}
+
+@keyframes effortSweep {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
 }

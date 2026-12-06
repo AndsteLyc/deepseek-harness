@@ -120,6 +120,7 @@
     "packages/client/ui-model-selection/src/client/catalog.ts",
     "packages/client/ui-model-selection/src/client/directory.ts",
     "packages/client/ui-model-selection/src/client/effort-shortcut.ts",
+    "packages/client/ui-model-selection/src/client/effortMotion.ts",
     "packages/client/ui-model-selection/src/client/index.ts",
     "packages/client/ui-model-selection/src/client/locales.ts",
     "packages/client/ui-model-selection/src/client/slots.ts",

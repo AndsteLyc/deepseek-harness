@@ -211,13 +211,30 @@ describe.skipIf(MODE === 'record').each([
     if (bounds === null) throw new Error('Effort slider is hidden')
     const y = bounds.y + bounds.height / 2
     const route = { provider: 'acme-gateway', model: 'acme-swift' }
+    const fill = slider.locator('..').locator('[data-effort-fill]')
+    const tint = () => fill.evaluate((node) => {
+      const violet = getComputedStyle(node, '::before')
+      const depth = getComputedStyle(node, '::after')
+      return { gradient: violet.backgroundImage, violet: Number(violet.opacity), depth: Number(depth.opacity) }
+    })
+    const initialTint = await tint()
     await page.mouse.move(bounds.x + bounds.height / 2, y)
     await page.mouse.down()
     try {
+      await page.mouse.move(bounds.x + bounds.width * 0.43, y, { steps: 4 })
+      await expect.poll(() => slider.getAttribute('aria-valuetext')).toBe('关闭')
+      const previewValue = await slider.evaluate(node => (node as HTMLInputElement).valueAsNumber)
+      expect(previewValue).toBeGreaterThan(1)
+      expect(previewValue).toBeLessThan(1.5)
+      expect(selections).toBe(1)
       await page.mouse.move(bounds.x + bounds.width * 2 / 3, y, { steps: 4 })
       await expect.poll(() => slider.getAttribute('aria-valuetext')).toBe('高')
+      const highTint = await tint()
+      expect(highTint.gradient).toContain('linear-gradient(')
+      expect(highTint.violet).toBeGreaterThan(initialTint.violet)
       await page.mouse.move(bounds.x + bounds.width - 2, y, { steps: 4 })
       await expect.poll(() => slider.getAttribute('aria-valuetext')).toBe('最高')
+      expect((await tint()).depth).toBeGreaterThan(highTint.depth)
       expect(selections).toBe(1)
       expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual(route)
     } finally {
@@ -304,26 +321,29 @@ describe.skipIf(MODE === 'record').each([
       const center = high.x - inputBox.x
       const idle = await thumbWidth(slider, center)
       expect(Math.abs(idle - 30)).toBeLessThanOrEqual(2)
-      const small = [4, 4, 4, 4]
+      const small = [3, 3, 3, 3]
       expect(await diameters()).toEqual(small)
       const trackBox = (await track.boundingBox())!
+      expect(trackBox.x).toBe(inputBox.x)
+      expect(trackBox.width).toBe(inputBox.width)
+      expect(trackBox.height).toBe(26)
+      expect(inputBox.height).toBe(30)
       const fillBox = (await fill.boundingBox())!
       expect(Math.abs(fillBox.x - trackBox.x)).toBeLessThan(1)
       expect(Math.abs(fillBox.x + fillBox.width - high.x)).toBeLessThan(1)
       expect(await fill.evaluate(node => getComputedStyle(node).pointerEvents)).toBe('none')
       expect(await fill.evaluate(node => getComputedStyle(node).overflow)).toBe('hidden')
-      const animation = () => fill.evaluate(node => getComputedStyle(node, '::before').animationName)
-      const offsetX = () => fill.evaluate((node) => {
-        const transform = getComputedStyle(node, '::before').transform
-        return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41
-      })
+      const stars = fill.locator('[data-effort-star]')
+      const firstStar = stars.first()
+      const animation = () => firstStar.evaluate(node => getComputedStyle(node).animationName)
+      const offsetX = () => firstStar.evaluate(node => getComputedStyle(node).transform)
       await page.emulateMedia({ reducedMotion: 'reduce' })
       expect(await animation()).toBe('none')
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await expect.poll(offsetX).toBeLessThan(0)
-      const moving = await offsetX()
-      await expect.poll(offsetX).toBeLessThan(moving)
-      const driftRate = () => fill.evaluate(node => node.getAnimations({ subtree: true })[0]?.playbackRate ?? NaN)
+      await expect.poll(offsetX).not.toBe('none')
+      const position = await offsetX()
+      await expect.poll(offsetX).not.toBe(position)
+      const driftRate = () => firstStar.evaluate(node => node.getAnimations()[0]?.playbackRate ?? NaN)
       const highRate = await driftRate()
       await page.emulateMedia({ reducedMotion: 'reduce' })
       expect(await animation()).toBe('none')
@@ -336,9 +356,8 @@ describe.skipIf(MODE === 'record').each([
       for (const [point, index] of [[off, 1], [max, 3]] as const) {
         await page.mouse.move(point.x, point.y)
         const sizes = await diameters()
-        expect(sizes[index]).toBeGreaterThanOrEqual(7)
-        expect(sizes[index]).toBeLessThanOrEqual(8)
-        expect(sizes.filter((_, i) => i !== index)).toEqual([4, 4, 4])
+        expect(sizes[index]).toBe(5)
+        expect(sizes.filter((_, i) => i !== index)).toEqual([3, 3, 3])
         expect(await stops.nth(index).evaluate(node => Number(getComputedStyle(node).opacity))).toBeGreaterThan(0)
       }
       expect(await thumbWidth(slider, center)).toBe(idle)
@@ -353,7 +372,7 @@ describe.skipIf(MODE === 'record').each([
       await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection().reasoningEffort).toBe('max')
       await expect.poll(() => panel.getAttribute('aria-busy')).toBe('false')
       expect(await slider.evaluate(node => node === document.activeElement)).toBe(true)
-      await expect.poll(driftRate).toBeGreaterThan(highRate)
+      await expect.poll(driftRate).toBeGreaterThan(highRate * 2)
       const maxRate = await driftRate()
       await slider.press('ArrowLeft')
       await expect.poll(driftRate).toBeLessThan(maxRate)
