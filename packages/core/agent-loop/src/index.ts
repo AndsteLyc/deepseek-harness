@@ -374,11 +374,10 @@ export class AgentLoop extends Service implements AgentFactory {
     if (!provider || !model) return
     const previous = agent.model.current()
     const selection: ModelSelection = { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort } }
-    if (previous?.provider === provider && previous.model === model) {
-      if (selection.reasoningEffort === undefined && previous.reasoningEffort !== undefined) {
-        selection.reasoningEffort = previous.reasoningEffort
-      }
-      if (previous.serviceTier !== undefined) selection.serviceTier = previous.serviceTier
+    if (selection.reasoningEffort === undefined && previous !== undefined
+      && previous.provider === selection.provider && previous.model === selection.model
+      && previous.reasoningEffort !== undefined) {
+      selection.reasoningEffort = previous.reasoningEffort
     }
     agent.model.select(selection)
   }

@@ -7,7 +7,7 @@
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
 import type {
-  ModelCatalogFailure, ModelProviderGroup, ModelSelection, SessionSelectModelRequest,
+  ModelCatalogFailure, ModelProviderGroup, ModelSelection,
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
@@ -83,21 +83,27 @@ export class ModelDirectory {
   }
 
   /**
-   * Select the complete model, reasoning effort, and service tier. The durable
+   * Select the complete provider/model/reasoning selection. The durable
    * projection frame updates the shared current; failures surface on the store
    * and return with the operation so each entry can present its own failure.
-   * @param request - selection and optional Session-only persistence scope.
+   * @param selection - provider, provider-owned model id, and optional adapter-owned effort.
    * @returns the selection outcome, including the original Remote failure.
    */
-  async select(request: Omit<SessionSelectModelRequest, 'sessionId'>): Promise<RemoteResult<void>> {
+  async select(selection: ModelSelection): Promise<RemoteResult<void>> {
     this.assertAvailable()
-    const { sessionOnly: _sessionOnly, ...selection } = request
     const previous = this.store.getSnapshot().current
     const previousEffort = previous?.reasoningEffort ?? (previous === null ? undefined : this.catalog.reasoningFor(previous)?.defaultEffort)
     const nextEffort = selection.reasoningEffort ?? this.catalog.reasoningFor(selection)?.defaultEffort
     const generation = ++this.generation
     this.store.update((s) => { s.status = 'selecting'; s.pending = selection; s.error = null })
-    const result = await this.sessions.selectModel({ ...request, sessionId: this.sessionId })
+    const result = await this.sessions.selectModel({
+      sessionId: this.sessionId,
+      provider: selection.provider,
+      model: selection.model,
+      ...selection.reasoningEffort === undefined
+        ? {}
+        : { reasoningEffort: selection.reasoningEffort },
+    })
     if (this.disposed || generation !== this.generation) {
       return result.ok ? { ok: true, value: undefined } : result
     }

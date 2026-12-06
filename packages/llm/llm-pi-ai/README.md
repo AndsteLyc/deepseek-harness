@@ -110,8 +110,6 @@ Exact-model metadata lists `reasoning.efforts` from least to greatest selectable
 
 For self-hosted Chat Completions endpoints, `thinkingTokenBudgetField` selects the reasoning-budget parameter, and `vllmPriority` sets an integer scheduler priority when the server enables priority scheduling. Template arguments accept `$var: thinking.budget`. `openai-responses` gateways can set `supportsMaxOutputTokens: false` to omit `max_output_tokens`; Azure and Codex transports ignore this shared compatibility field. These controls are opt-in; catalog-owned Anthropic effort and fallback capabilities are not configurable switches.
 
-On the `magpie-responses` route, `openai-responses` reads each model's `service_tiers` from `GET {baseURL}/models`. An explicit selection sends its advertised ID in `service_tier`. Following the provider default omits the field. If the listing fails, calls following the default can continue. If the gateway rejects a selected tier, the call surfaces its upstream error. Set `serviceTierCatalog` to `false` to disable discovery or to `{}` to enable it on another Responses route. `maxAgeMs` controls how long a result is reused (60000 milliseconds by default) and `timeoutMs` bounds each listing request (3000 milliseconds by default).
-
 ### Change configuration at runtime
 
 Each operation captures the current `providers` Config reference. New or changed provider profiles are validated before form persistence; unchanged catalog failures remain editable. Route-set or retry-policy changes update registration atomically, preserving previous routes if another adapter owns a requested route.

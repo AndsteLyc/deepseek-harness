@@ -115,8 +115,6 @@ async function* exampleChunks(): AsyncIterable<StreamChunk> {
 
 请覆写 `resolveModel(provider, model, signal?)`，在一次查询中返回确切的提供方／模型身份以及可选的 `context` 和 `reasoning` 元数据。推理元数据包含有序的不透明 ID、展示名称，以及可选的配置默认值；请保留适配器给出的权威可选列表，包括其上游能力 API 返回的 `off`，不要将这些值提升为核心枚举。异步查询必须响应该可选信号，使取消和资源释放过程完全停稳。服务会校验聚合结果，并在调用 `stream()` 前拒绝显式指定但不受支持的推理强度；省略 `reasoning` 表示该模型没有可选的推理强度能力。
 
-如果提供方支持服务档位，在 `serviceTiers` 中按提供方顺序返回当前模型的 `{ id, name }` 列表。运行时会检查显式指定的 `GenerateOptions.serviceTier` 是否在列表中。发送请求时传递该 ID；调用方选择跟随默认时，省略对应的提供方字段。
-
 ## 注册适配器
 
 ```ts ignore-check

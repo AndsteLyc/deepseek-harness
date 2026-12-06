@@ -110,8 +110,6 @@ profile 的 `models` 列表会替换而非扩展路由的已安装目录；每�
 
 对于自托管 Chat Completions 端点，`thinkingTokenBudgetField` 选择推理预算参数，`vllmPriority` 在服务端启用优先级调度时设置整数调度优先级。模板参数接受 `$var: thinking.budget`。`openai-responses` 网关可设置 `supportsMaxOutputTokens: false` 来省略 `max_output_tokens`；Azure 与 Codex 传输会忽略这个共享兼容字段。这些控制均需显式启用；目录拥有的 Anthropic effort 和回退能力不是可配置开关。
 
-`magpie-responses` 路由使用 `openai-responses` 时，从 `GET {baseURL}/models` 读取每个模型的 `service_tiers`。显式选择档位时，请求在 `service_tier` 中发送目录公布的 ID。跟随提供方默认时省略该字段。目录查询失败时，使用默认档的调用仍可继续。网关拒绝所选档位时，请求返回上游错误。将 `serviceTierCatalog` 设为 `false` 可关闭目录查询，在其他 Responses 路由设为 `{}` 则可开启。`maxAgeMs` 控制目录结果的复用时间（默认 60000 毫秒），`timeoutMs` 限制每次查询的时长（默认 3000 毫秒）。
-
 ### 运行时更改配置
 
 每次操作捕获当前 `providers` Config 引用。新增或修改的 provider 配置在表单持久化前验证；未更改的目录故障仍可编辑。路由集合或重试策略变化时原子更新注册；如果其他适配器已拥有所请求的路由，则保留先前路由。

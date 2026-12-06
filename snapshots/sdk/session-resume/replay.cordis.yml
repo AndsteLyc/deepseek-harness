@@ -7,11 +7,5 @@
         models:
           - id: deepseek-v4-flash
             contextWindow: 1000000
-            serviceTiers:
-              - { id: priority, name: Fast }
           - id: deepseek-v4-pro
             contextWindow: 1000000
-
-- insert:
-    - id: sdk-resume-service-tier
-      name: './select-tier.mjs'

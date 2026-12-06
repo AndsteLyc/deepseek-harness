@@ -36,7 +36,7 @@ import type {
   TokenUsage,
   ToolUpdate,
 } from '@deepseek-ai/dsh-llm'
-import { LlmAdapter, LlmError, ReasoningEffortId, ServiceTierId, expandAssistantStream, offloadedImageText, requestImageHandleText, resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
+import { LlmAdapter, LlmError, ReasoningEffortId, expandAssistantStream, offloadedImageText, requestImageHandleText, resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 
 const PACKED_CHUNK_ROW_TYPES = new Set(['text-chunks', 'reasoning-chunks', 'tool-call-chunks'])
@@ -106,13 +106,6 @@ export interface ReplayModelConfig {
    * {@link reasoningEfforts} or call resolution rejects the route.
    */
   defaultReasoningEffort?: string
-  /** Service tiers advertised by this replay model, in selector order. */
-  serviceTiers?: readonly {
-    /** Identifier accepted on replay requests for this model. */
-    id: string
-    /** Label displayed by the model selector. */
-    name: string
-  }[]
   /** Optional in-history system prompt replacement for a keyless replay route. */
   systemPromptUpdate?: SystemPromptUpdate
   /** Optional mid-conversation tool declaration mode for a keyless replay route. */
@@ -921,9 +914,6 @@ class ReplayAdapter extends LlmAdapter {
       ...configuredModel?.toolUpdate === undefined
         ? {}
         : { toolUpdate: configuredModel.toolUpdate },
-      ...configuredModel?.serviceTiers === undefined ? {} : {
-        serviceTiers: configuredModel.serviceTiers.map(({ id, name }) => ({ id: ServiceTierId(id), name })),
-      },
       ...configuredModel?.reasoningEfforts === undefined
         ? {}
         : {

@@ -7,7 +7,7 @@ import {
   type AgentOptions,
   type ModelSelection,
 } from '@deepseek-ai/dsh-agent'
-import { createUserMessage, ReasoningEffortId, ServiceTierId, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ReasoningEffortId, type UserMessage } from '@deepseek-ai/dsh-llm'
 import SessionStore, { Session, SessionId, type EpochHeader } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { AgentModel, modelSelectionProjectionDefinition } from '../src/model-selection.ts'
@@ -93,12 +93,11 @@ describe('Session model selection', () => {
   it('retires only a matching pending selection and reconstructs it from the log', async () => {
     const h = await harness()
     h.header(INITIAL)
-    const selected = { provider: 'beta', model: 'b1', reasoningEffort: ReasoningEffortId('high'), serviceTier: ServiceTierId('fast') }
+    const selected = { provider: 'beta', model: 'b1', reasoningEffort: ReasoningEffortId('high') }
     h.record(selected)
     for (const config of [
       { ...selected, provider: 'other' },
       { ...selected, model: 'other' },
-      { ...selected, serviceTier: ServiceTierId('other') },
       { ...selected, reasoningEffort: ReasoningEffortId('low') },
     ]) {
       h.header(config)
@@ -114,6 +113,18 @@ describe('Session model selection', () => {
     const state = h.state()
     h.header(selected)
     expect(h.state()).toBe(state)
+  })
+
+  it('restores a selection recorded by the fork without carrying its service tier into the next request', async () => {
+    const h = await harness()
+    const selection = { provider: 'beta', model: 'b1', reasoningEffort: ReasoningEffortId('high') }
+    const legacySelection = { ...selection, serviceTier: 'priority' }
+    h.session.append('model/selection', legacySelection)
+    const restored = Session.create(SessionId('restored-fast-tier'), h.session.snapshotEvents())
+    const projection = await h.ctx.sessionProjections.register(modelSelectionProjectionDefinition)
+    const model = new AgentModel(() => projection.stateOf(restored), restored, {})
+    expect(model.current()).toEqual(selection)
+    expect(restored.snapshotEvents().find(event => event.type === 'model/selection')?.data).toEqual(legacySelection)
   })
 
   it('leaves adapter-defaulted reasoning unselected while retaining explicit effort', async () => {

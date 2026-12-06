@@ -235,11 +235,10 @@ interface Model {
   /**
    * Replace the next step's complete selection. Omitted effort follows adapter
    * defaults without inheriting a previous effort or resolving defaults here.
-   * An omitted service tier leaves speed to the provider.
    * An equal recorded choice is a no-op; an options-only fallback is
    * always recorded. Callers own model availability and capability validation.
    * The append uses the Session's existing persistence and failure guarantees.
-   * @param selection - complete route with optional reasoning effort and service tier.
+   * @param selection - complete provider, model, and optional explicit effort.
    */
   select(selection: Readonly<ModelSelection>): void
 
@@ -247,7 +246,7 @@ interface Model {
 ```
 
 ```ts type-equiv
-/** Model route and independent request options selected for one Session. */
+/** Complete provider, model, and optional reasoning effort chosen for one Session's model steps. */
 interface ModelSelection {
   /** Registered provider route. */
   provider: string
@@ -255,8 +254,6 @@ interface ModelSelection {
   model: string
   /** Adapter-owned reasoning effort, or provider/default behavior when absent. */
   reasoningEffort?: ReasoningEffortId
-  /** Explicit service tier for this Session. Omission delegates the choice to the provider. */
-  serviceTier?: ServiceTierId
 }
 ```
 

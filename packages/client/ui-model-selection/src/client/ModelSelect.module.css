@@ -3,6 +3,9 @@
   min-width: 0;
 }
 
+/* Figma 313:14108 ToggleButton: 13/20 regular secondary label, 4px gap,
+   12px caption chevron; 28px chip height matches the sibling Plan /
+   Read-only selects in the same tool row. */
 .trigger,
 .readOnly {
   display: flex;
@@ -15,13 +18,13 @@
      width, and the expanded text would then always fit. */
   max-width: 360px;
   height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 999px;
-  corner-shape: round;
+  padding: 0 4px 0 8px;
+  border: none;
+  /* Rounded chip chrome, matching the sibling permission trigger. */
+  border-radius: var(--dsw-radius-sm);
   outline: none;
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
@@ -65,7 +68,10 @@
   white-space: nowrap;
 }
 
-/* The effort yields space before the model name when the composer tightens. */
+/* Effort value beside the model name (mock's 'High': same 13/20/400, caption
+   tone). Adaptive priority: the huge shrink factor makes the effort absorb
+   all deficit first — it ellipsizes away to nothing before the model name
+   loses a single pixel, and the chevron stays snug throughout. */
 .triggerEffort {
   flex-shrink: 1000;
   min-width: 0;
@@ -88,18 +94,14 @@
   display: var(--dsh-composer-model-text-display, block);
 }
 
-.speedBolt {
+.chevron {
   flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
+  color: var(--dsw-alias-label-caption);
+  transition: transform 120ms ease;
 }
 
-.speedBolt[data-speed='ultrafast'] {
-  color: var(--dsw-alias-state-done-primary);
-}
-
-.trigger:has(.speedBolt) .triggerIcon {
-  display: none;
+.chevronOpen {
+  transform: rotate(180deg);
 }
 
 /* The body portal escapes overflow ancestors. CSS anchors keep the card above
@@ -119,15 +121,18 @@
   z-index: 1100;
   display: flex;
   flex-direction: column;
-  width: min(280px, calc(100vw - 24px));
+  /* Rows size the card up to its visible bounds; longer names ellipsize. */
+  width: fit-content;
   height: fit-content;
+  min-width: min(240px, calc(100vw - 24px));
+  max-width: min(420px, calc(100vw - 24px));
   max-height: min(360px, calc(100dvh - 96px));
   overflow: hidden;
   padding: 4px;
   /* Surface tokens match the Menu primitive card (ui-primitives
    * Menu.module.css) so every dropdown reads as the same material. */
   border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   box-shadow: var(--dsw-elevation-prominent);
   color: var(--dsw-alias-label-primary);
   /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens.
@@ -261,8 +266,8 @@
   gap: 6px;
   width: auto;
   min-width: 100%;
-  min-height: 32px;
-  padding: 4px 9px;
+  min-height: 34px;
+  padding: 5px 7px;
   border: none;
   border-radius: var(--dsw-radius-md);
   outline: none;
@@ -346,376 +351,55 @@
   height: 14px;
 }
 
-.rootMenu {
-  padding: 7px 12px 12px;
-  overflow-y: auto;
-}
-
-.panelHeader {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 28px;
-  align-items: start;
-  column-gap: 4px;
-  margin-inline: -6px;
-}
-
-.effortValue {
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.speedButton,
-.resetButton,
-.modelButton {
+/* Two-level root cells use the same compact rhythm as the model rows. */
+.cell {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--dsw-radius-sm);
+  gap: 6px;
+  width: auto;
+  min-width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  cursor: pointer;
-}
-
-.speedButton,
-.resetButton {
-  box-sizing: border-box;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-}
-
-.speedButton {
-  grid-area: 1 / 1;
-}
-
-.speedButton .speedBolt {
-  width: 16px;
-  height: 16px;
-}
-
-.speedButton:has([data-speed='fast']) {
   color: var(--dsw-alias-label-primary);
-}
-
-.resetButton {
-  grid-area: 1 / 3;
-}
-
-.resetButton svg {
-  transform: scaleX(-1);
-}
-
-.modelButton {
-  grid-area: 1 / 2;
-  justify-self: center;
-  flex-direction: column;
-  box-sizing: border-box;
-  min-width: min(118px, 100%);
-  max-width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
   font-size: 13px;
-  line-height: 16px;
+  line-height: 20px;
+  cursor: pointer;
+  text-align: left;
+  outline: none;
 }
 
-.modelButtonRow {
-  display: flex;
-  align-items: center;
-  max-width: 100%;
-  gap: 2px;
-}
-
-.modelButtonLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cellChevron {
-  flex: none;
-  width: 12px;
-  height: 12px;
+.cell:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 @media (hover: hover) {
-  .speedButton:hover:not([aria-disabled='true']),
-  .resetButton:hover:enabled,
-  .modelButton:hover:enabled {
+  .cell:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
 
-.speedButton[aria-disabled='true'],
-.resetButton:disabled,
-.modelButton:disabled {
-  color: var(--dsw-alias-label-dimmed);
-  cursor: default;
+.cellLabel {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
-/* Stardust motion is adapted from dsh-codex-effort-slider. See effortMotion.ts for attribution. */
-.effortSlider {
-  --thumb-size: 30px;
-  --track-empty: var(--dsw-alias-interactive-bg-active);
-  --effort-blue: var(--dsw-alias-state-business-primary);
-  --effort-violet: var(--dsw-alias-state-done-primary);
-  position: relative;
-  flex: none;
-  height: var(--thumb-size);
-  margin-top: 12px;
-}
-
-.effortMarks {
-  position: absolute;
-  inset: 2px 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-inline: calc(var(--thumb-size) / 2);
+.cellValue {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--track-empty);
-  box-shadow: 0 0 calc(16px * var(--effort-energy)) color-mix(in srgb, var(--effort-violet) 35%, transparent);
-  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--dsw-alias-label-tertiary);
 }
 
-/* The filled track follows the thumb center across its native travel. */
-.effortParticles {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--thumb-size) / 2 + (100% - var(--thumb-size)) * var(--effort-progress));
-  overflow: hidden;
-  isolation: isolate;
-  background: var(--effort-blue);
-  pointer-events: none;
-}
-
-/* Keep tint layers on separate boxes so each box paints a single gradient. */
-.effortParticles::before,
-.effortParticles::after,
-.effortEnergy,
-.effortEnergy::before,
-.effortStarField {
-  position: absolute;
-  inset: 0;
-}
-
-.effortParticles::before,
-.effortParticles::after,
-.effortEnergy::before {
-  content: '';
-}
-
-.effortParticles::before {
-  background: linear-gradient(90deg, transparent, var(--effort-violet));
-  opacity: var(--effort-violet-amount);
-}
-
-.effortParticles::after {
-  background: linear-gradient(90deg, transparent, var(--dsw-alias-hovercard-bg));
-  opacity: calc(0.5 * var(--effort-depth));
-}
-
-.effortEnergy {
-  z-index: 1;
-  background: linear-gradient(90deg, var(--effort-violet), transparent 76%);
-  opacity: calc(0.32 * var(--effort-energy));
-}
-
-.effortEnergy::before {
-  display: none;
-  background: linear-gradient(100deg, transparent 18%, var(--dsw-alias-label-on-color) 50%, transparent 82%);
-  opacity: 0.58;
-}
-
-.effortMarks > i {
-  position: relative;
-  flex: none;
-  width: 0;
-  color: color-mix(in srgb, var(--dsw-alias-label-primary) 24%, transparent);
-}
-
-.effortMarks > i[data-filled] {
-  color: color-mix(in srgb, var(--dsw-alias-label-primary-inverted) 46%, transparent);
-}
-
-.effortMarks > i::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: currentColor;
-  transform: translate(-50%, -50%);
-}
-
-.effortInput {
-  --thumb-scale: 1;
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  appearance: none;
-  border: 0;
-  border-radius: 999px;
-  corner-shape: round;
-  background: transparent;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-
-.effortInput::-webkit-slider-runnable-track {
-  height: var(--thumb-size);
-  background: transparent;
-}
-
-.effortInput::-moz-range-track {
-  height: var(--thumb-size);
-  background: transparent;
-}
-
-.effortInput::-webkit-slider-thumb {
-  box-sizing: border-box;
-  width: var(--thumb-size);
-  height: var(--thumb-size);
-  appearance: none;
-  border: 0;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-label-on-color);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l3), var(--dsw-shadow-lv1);
-  transform: scale(var(--thumb-scale));
-}
-
-.effortInput::-moz-range-thumb {
-  box-sizing: border-box;
-  width: var(--thumb-size);
-  height: var(--thumb-size);
-  border: 0;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-label-on-color);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l3), var(--dsw-shadow-lv1);
-  transform: scale(var(--thumb-scale));
-}
-
-@media (hover: hover) {
-  .effortInput[data-hovered] {
-    --thumb-scale: calc(34 / 30);
-  }
-
-  .effortMarks > i[data-hovered] {
-    color: var(--dsw-alias-label-secondary);
-  }
-
-  .effortMarks > i[data-hovered][data-filled] {
-    color: var(--dsw-alias-label-primary-inverted);
-  }
-
-  .effortMarks > i[data-hovered]::before {
-    transform: translate(-50%, -50%) scale(1.67);
-  }
-}
-
-.effortInput:disabled,
-.effortInput[aria-disabled='true'] {
-  cursor: default;
-}
-
-.menu :is(.speedButton, .resetButton, .modelButton, .option, .effortInput):focus-visible {
-  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
-}
-
-.menu .effortInput:focus-visible {
-  outline-offset: 2px;
-}
-
-.effortStarField {
-  z-index: 2;
-  color: var(--dsw-alias-label-on-color);
-  opacity: var(--effort-star-opacity);
-}
-
-.effortSlider:not([data-effort-energy]) .effortStarField {
-  visibility: hidden;
-}
-
-.effortStar {
-  position: absolute;
-  inset-inline: 0;
-  height: 3px;
-  margin-top: -1.5px;
-}
-
-.effortStar::before {
-  content: '';
-  position: absolute;
-  left: var(--star-rest-x);
-  width: 3px;
-  height: 3px;
-  margin-left: -1.5px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: currentColor;
-  box-shadow: 0 0 4px color-mix(in srgb, currentColor 85%, transparent);
-  opacity: var(--star-opacity);
-  transform: scale(var(--star-scale));
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .effortInput::-webkit-slider-thumb {
-    transition: transform 120ms ease-out;
-  }
-
-  .effortInput::-moz-range-thumb {
-    transition: transform 120ms ease-out;
-  }
-
-  .effortMarks > i::before {
-    transition: transform 120ms ease-out;
-  }
-
-  .effortStar {
-    animation-name: effortDrift;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-  }
-
-  .effortStar::before {
-    left: 100%;
-  }
-
-  .effortEnergy::before {
-    display: block;
-    animation: effortSweep 2.4s linear infinite;
-  }
-
-  .effortSlider:not([data-effort-energy]) .effortStar,
-  .effortSlider:not([data-effort-energy]) .effortEnergy::before {
-    animation-play-state: paused;
-  }
-}
-
-@keyframes effortDrift {
-  0% { transform: translate3d(0, 0, 0); opacity: 0; }
-  6%, 94% { opacity: 1; }
-  100% { transform: translate3d(-100%, 0, 0); opacity: 0; }
-}
-
-@keyframes effortSweep {
-  from { transform: translateX(100%); }
-  to { transform: translateX(-100%); }
+.cellChevron {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  color: var(--dsw-alias-menu-icon);
 }

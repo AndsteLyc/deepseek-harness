@@ -42,11 +42,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
           listedModel('long', LONG_NAME, { text: 'Preview', tone: 'future-tone' }),
           listedModel('invalid-badge', 'Invalid badge model', { text: { en: 'New', zh: '\u200b' } }),
         ] },
-        { id: 'external', name: 'External', models: [{ id: 'deepseek-flash', name: NAME,
-          reasoningEfforts: ['high'], defaultReasoningEffort: 'high', serviceTiers: [
-            { id: 'priority', name: 'Fast' }, { id: 'ultra', name: 'Ultrafast' },
-          ],
-        }] },
+        { id: 'external', name: 'External', models: [{ id: 'deepseek-flash', name: NAME }] },
       ],
     })
     browser = await chromium.launch()
@@ -69,7 +65,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     expect(await trigger.getByText('新', { exact: true }).getAttribute('data-tone')).toBe('success')
     try {
       await trigger.click()
-      const current = page.locator('[data-model-pane="model"]')
+      const current = page.getByRole('menuitem', { name: /^模型/ })
       expect(await current.getByText('新', { exact: true }).count()).toBe(1)
       await current.click()
       const menu = page.getByRole('menu', { name: '模型', exact: true })
@@ -104,11 +100,11 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     try {
       await trigger.click()
-      await page.locator('[data-model-pane="model"]').click()
+      await page.getByRole('menuitem', { name: /^模型/ }).click()
       await page.getByRole('menuitemradio', { name: 'Live model New', exact: true }).click()
       await expect.poll(() => trigger.textContent()).toContain('New Live model')
       await trigger.click()
-      await page.locator('[data-model-pane="model"]').click()
+      await page.getByRole('menuitem', { name: /^模型/ }).click()
       adapter.badge = { text: 'Updated', tone: 'success' }
       scaffold.ctx.emit('llm/models-updated', provider)
       await expect.poll(() => trigger.textContent()).toContain('Updated Live model')
@@ -125,7 +121,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
       await page.keyboard.press('Escape')
       await page.keyboard.press('Escape')
       await trigger.click()
-      await page.locator('[data-model-pane="model"]').click()
+      await page.getByRole('menuitem', { name: /^模型/ }).click()
       await page.getByRole('menuitemradio', { name: `${NAME} 1017`, exact: true }).click()
       unregister()
     }
@@ -135,7 +131,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     try {
       await trigger.click()
-      await page.locator('[data-model-pane="model"]').click()
+      await page.getByRole('menuitem', { name: /^模型/ }).click()
       await page.getByRole('menuitemradio', { name: `${LONG_NAME} Preview`, exact: true }).click()
       await expect.poll(() => trigger.textContent()).toBe(`Preview ${LONG_NAME}`)
       const triggerBadge = trigger.getByText('Preview', { exact: true })
@@ -148,7 +144,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
 
       await page.setViewportSize({ width: 390, height: 844 })
       await trigger.click()
-      const current = page.locator('[data-model-pane="model"]')
+      const current = page.getByRole('menuitem', { name: /^模型/ })
       const rootBadgeBox = (await current.getByText('Preview', { exact: true }).boundingBox())!
       const rootBox = (await current.boundingBox())!
       expect(rootBadgeBox.x).toBeGreaterThanOrEqual(rootBox.x)
@@ -184,74 +180,6 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
       await page.keyboard.press('Escape')
       await page.setViewportSize({ width: 1440, height: 900 })
     }
-    expect(tripwire.pageErrors).toEqual([])
-  })
-
-  it('cycles three speeds in the open panel and resumes at the saved Session tier after reloading', async () => {
-    const trigger = page.getByRole('button', { name: /^选择模型/ })
-    await trigger.click()
-    expect(await page.getByRole('button', { name: /^速率/ }).count()).toBe(0)
-    await page.locator('[data-model-pane="model"]').click()
-    await page.getByRole('group', { name: 'External', exact: true }).getByRole('menuitemradio', { name: NAME }).click()
-    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
-    await trigger.click()
-    const speed = page.getByRole('button', { name: /^速率/ })
-    const panel = page.getByRole('dialog', { name: '模型、推理等级与速率' })
-    const title = panel.getByRole('button', { name: NAME, exact: true })
-    const reset = panel.getByRole('button', { name: '重置推理强度' })
-    const slider = panel.getByRole('slider')
-    const [effortBox, speedIcon, resetIcon, sliderBox, speedBox, resetBox] = await Promise.all([
-      title.getByText('高', { exact: true }), speed.locator('svg'), reset.locator('svg'), slider, speed, reset,
-    ].map(control => control.boundingBox()))
-    if (!effortBox || !speedIcon || !resetIcon || !sliderBox || !speedBox || !resetBox) throw new Error('Model header controls are hidden')
-    const effortCenter = effortBox.y + effortBox.height / 2
-    for (const icon of [speedIcon, resetIcon]) {
-      expect(Math.abs(icon.y + icon.height / 2 - effortCenter)).toBeLessThan(1)
-    }
-    expect(speedBox.x).toBeLessThan(sliderBox.x)
-    expect(resetBox.x + resetBox.width).toBeGreaterThan(sliderBox.x + sliderBox.width)
-    expect(await slider.isDisabled()).toBe(true)
-    expect(await speed.locator('svg').getAttribute('fill')).toBe('none')
-    expect(await speed.getAttribute('aria-label')).toContain('跟随默认')
-    await speed.click()
-    const fastBolt = trigger.locator('[data-speed="fast"]')
-    await fastBolt.waitFor()
-    expect(await fastBolt.getAttribute('fill')).toBe('currentColor')
-    expect(await speed.getAttribute('aria-label')).toContain('快速（Fast）')
-    expect(await panel.isVisible()).toBe(true)
-    expect(await page.getByRole('menuitemradio').count()).toBe(0)
-    await page.setViewportSize({ width: 1920, height: 1000 })
-    const modelName = trigger.locator('[data-provider-id="external"][data-model-id="deepseek-flash"]')
-    await modelName.waitFor({ state: 'visible' })
-    await expect.poll(async () => {
-      const [nameBox, boltBox] = await Promise.all([modelName.boundingBox(), fastBolt.boundingBox()])
-      return nameBox !== null && boltBox !== null && boltBox.x + boltBox.width <= nameBox.x
-    }).toBe(true)
-    await page.reload()
-    await fastBolt.waitFor()
-    await trigger.click()
-    expect(await speed.getAttribute('aria-label')).toContain('快速（Fast）')
-    await speed.press('Enter')
-    const ultraBolt = trigger.locator('[data-speed="ultrafast"]')
-    await ultraBolt.waitFor()
-    const colors = await ultraBolt.evaluate((node) => {
-      const token = document.createElement('span')
-      token.style.color = 'var(--dsw-alias-state-done-primary)'
-      node.parentElement!.append(token)
-      try { return [getComputedStyle(node).fill, getComputedStyle(token).color] }
-      finally { token.remove() }
-    })
-    expect(colors[0]).toBe(colors[1])
-    expect(await trigger.getAttribute('aria-label')).toContain(NAME)
-    expect(await speed.getAttribute('aria-label')).toContain('极速（Ultrafast）')
-    await expect.poll(() => speed.isEnabled()).toBe(true)
-    expect(await speed.evaluate(button => button === document.activeElement)).toBe(true)
-    await page.keyboard.press('Space')
-    await expect.poll(() => speed.getAttribute('aria-label')).toContain('跟随默认')
-    expect(await trigger.locator('[data-speed]').count()).toBe(0)
-    expect(await panel.isVisible()).toBe(true)
-    await page.keyboard.press('Escape')
-    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
     expect(tripwire.pageErrors).toEqual([])
   })
 })

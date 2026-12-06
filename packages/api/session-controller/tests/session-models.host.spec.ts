@@ -13,7 +13,7 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AttachmentStore from '@deepseek-ai/dsh-attachment'
-import LlmRuntime, { LlmAdapter, ReasoningEffortId, ServiceTierId } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {
   GenerateOptions, LlmCallConfigAdapterDefaults, LlmModelInfo,
   LlmModelReasoningInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk,
@@ -539,30 +539,6 @@ describe('Web session model selection', () => {
     expect(currentSelection(ctx, sessionId))
       .toEqual({ provider: 'deepseek-official', model: 'deepseek-reasoner', reasoningEffort: 'max' })
     await ctx.fiber.dispose()
-  })
-
-  it('publishes provider tiers and keeps speed selections local to the Session', async () => {
-    const { ctx, agent, sessionId } = await harness()
-    onTestFinished(() => ctx.fiber.dispose())
-    const route = { provider: 'gateway', model: 'first' }
-    const serviceTiers = [{ id: ServiceTierId('express'), name: 'Fast' }]
-    ctx.llm.registerAdapter(['gateway'], new class extends CatalogAdapter {
-      override async resolveModel(provider: string, model: string) {
-        return { ...await super.resolveModel(provider, model), serviceTiers }
-      }
-    }('Gateway', [{ provider: 'gateway', id: 'first', name: 'First' }], REASONING))
-    const save = vi.fn()
-    const remote = await createSessionTestRemote(ctx, { cwd: '/tmp', defaultModelSelection: () => route, saveDefaultModelSelection: save })
-    const catalog = expectValue(await remote.modelCatalog())
-    expect(catalog.groups.find(group => group.id === route.provider)?.models[0]?.serviceTiers).toEqual(serviceTiers)
-    const selected = { ...route, reasoningEffort: 'high', serviceTier: 'express' }
-    expect(expectValue(await remote.selectModel({ sessionId, ...selected, sessionOnly: true })).selected).toEqual(selected)
-    expect(agent.model.current()).toEqual(selected)
-    expect(save).not.toHaveBeenCalled()
-    expect(await remote.selectModel({ sessionId, ...selected, serviceTier: 'unlisted', sessionOnly: true })).toMatchObject({ ok: false })
-    expect(agent.model.current()).toEqual(selected)
-    expectValue(await remote.selectModel({ sessionId, ...selected, reasoningEffort: 'max' }))
-    expect(save).toHaveBeenCalledWith({ ...route, reasoningEffort: 'max' })
   })
 
   it('follows default changes until an explicit selection through the Web create entrypoint', async () => {

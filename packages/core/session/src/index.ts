@@ -257,11 +257,10 @@ function assertCurrentLlmShape(event: Record<string, unknown>, index: number): v
     const config = headerRecord['config']
     if (!hasProviderModel(config)) throw new Error(`seed request/header at index ${index} lacks provider/model`)
     const configRecord = config as Record<string, unknown>
-    for (const key of ['reasoningEffort', 'serviceTier']) {
-      const value = configRecord[key]
-      if (value !== undefined && (typeof value !== 'string' || value.length === 0)) {
-        throw new Error(`seed request/header at index ${index} has an invalid ${key}`)
-      }
+    const reasoningEffort = configRecord['reasoningEffort']
+    if (reasoningEffort !== undefined
+      && (typeof reasoningEffort !== 'string' || reasoningEffort.length === 0)) {
+      throw new Error(`seed request/header at index ${index} has an invalid reasoningEffort`)
     }
     assertAdapterDefaults(headerRecord['adapterDefaults'], configRecord, index)
     const reason = record?.['reason']

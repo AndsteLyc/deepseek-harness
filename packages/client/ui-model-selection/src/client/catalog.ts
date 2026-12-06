@@ -4,17 +4,6 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ModelCatalog, ModelSelection, ModelProviderGroup } from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 
-/**
- * Carry a Session's speed to a model that advertises the same tier ID.
- * @param selection - the Session's current model selection.
- * @param model - the exact target catalog entry.
- * @returns the supported tier, or an omitted field for the provider default.
- */
-export function retainedServiceTier(selection: ModelSelection | null, model: ModelProviderGroup['models'][number]): Pick<ModelSelection, 'serviceTier'> {
-  const tier = selection?.serviceTier
-  return tier !== undefined && model.serviceTiers?.some(item => item.id === tier) ? { serviceTier: tier } : {}
-}
-
 /** Observable lifecycle of the shared model catalog. */
 export interface ModelCatalogState {
   value: ModelCatalog | null

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-06-session-service-tier-removal.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-06-session-service-tier-removal.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-06-session-service-tier-removal:
+  en: 3c97bc825289e9c3
+  zh: bef6a2e9295e2d7f
+/2026-12-06-session-service-tier-removal/summary:
+  en: e410be6a8d19ff14
+  zh: b0962c7e42ce0816
+/2026-12-06-session-service-tier-removal/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-06-session-service-tier-removal/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-06-session-service-tier-removal/compatibility:
+  en: 879a9f8e829ca652
+  zh: d94dcc8aa83505e7
+/2026-12-06-session-service-tier-removal/verification:
+  en: 043374d17ddaae24
+  zh: c59c10606c82e32a
+/2026-12-06-session-service-tier-removal/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

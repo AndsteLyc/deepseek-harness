@@ -115,8 +115,6 @@ async function* exampleChunks(): AsyncIterable<StreamChunk> {
 
 Override `resolveModel(provider, model, signal?)` to return exact provider/model identity plus optional `context` and `reasoning` metadata in one lookup. Reasoning metadata contains ordered opaque ids and display names plus an optional configured default; preserve the adapter's authoritative selectable list, including `off` when its upstream capability API returns it, instead of promoting those values into a core enum. Honor the optional signal for asynchronous lookup so cancellation and disposal reach quiescence. The service validates the aggregate and rejects unsupported explicit efforts before `stream()`; omitting `reasoning` means that model has no selectable reasoning-effort capability.
 
-If the provider offers service tiers, return its ordered `{ id, name }` entries in `serviceTiers` for the exact model. The runtime validates an explicit `GenerateOptions.serviceTier` against these IDs. Forward that ID with the request, or omit the provider field when the caller leaves speed at its default.
-
 ## Register an adapter
 
 ```ts ignore-check

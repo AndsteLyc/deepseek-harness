@@ -163,13 +163,6 @@ export interface PiAiProviderProfile {
   defaultInput?: PiAiModality[]
   /** Provider request headers, validated against Fetch when the profile resolves; Harness attribution wins reserved names. */
   headers?: Record<string, string>
-  /** Read OpenAI Responses service tiers from `/models`. On by default for the Magpie Responses route. */
-  serviceTierCatalog?: false | {
-    /** Milliseconds to reuse a completed tier listing before the next caller refreshes it. Defaults to 60000. */
-    maxAgeMs?: number
-    /** Maximum duration in milliseconds for a tier listing request. Defaults to 3000. */
-    timeoutMs?: number
-  }
   /** Provider-neutral pi-ai reasoning level. */
   reasoning?: ModelThinkingLevel
   /** Token budgets used by reasoning providers that support them. */
@@ -216,9 +209,7 @@ export interface PiAiProviderProfile {
 
 /** Validated profile with its route stamped and every adapter-owned default resolved. */
 export interface ResolvedPiAiProviderProfile
-  extends Omit<PiAiProviderProfile, 'apiKeyEnv' | 'retryPolicy' | 'models' | 'displayName' | 'serviceTierCatalog'> {
-  /** On-demand refresh interval and deadline for the Responses service tier listing. */
-  serviceTierCatalog?: { maxAgeMs: number; timeoutMs: number }
+  extends Omit<PiAiProviderProfile, 'apiKeyEnv' | 'retryPolicy' | 'models' | 'displayName'> {
   /** Harness route key and the `Models` collection key (the configuration dict key). */
   provider: string
   /** Resolved display name for selectors and configuration surfaces. */
@@ -375,10 +366,6 @@ const profile = z.object({
   headers: z.dict(z.string()),
   reasoning: z.union(THINKING_LEVELS),
   thinkingBudgets,
-  serviceTierCatalog: z.union([z.const(false), z.object({
-    maxAgeMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS),
-    timeoutMs: z.number().step(1).min(1).max(MAX_TIMER_DELAY_MS),
-  })]),
   cacheRetention: z.union(['none', 'short', 'long']),
   transport: z.union(['sse', 'websocket', 'websocket-cached', 'auto']),
   timeoutMs: z.natural(),
@@ -539,21 +526,13 @@ export function resolveProfiles(
       if (validation === 'strict' || !(error instanceof PiAiCatalogError)) throw error
       catalogError ??= error.message
     }
-    const { apiKeyEnv, retryPolicy, models: _models, displayName: _displayName, serviceTierCatalog, ...rest } = source
-    const tierSettings = serviceTierCatalog ?? (provider === 'magpie-responses' ? {} : false)
-    if (serviceTierCatalog && source.api !== 'openai-responses') {
-      throw new Error(`llm-pi-ai: provider "${provider}" serviceTierCatalog requires api openai-responses`)
-    }
+    const { apiKeyEnv, retryPolicy, models: _models, displayName: _displayName, ...rest } = source
     resolved.set(provider, {
       ...rest,
       provider,
       displayName,
       ...apiKeyEnv === undefined ? {} : { apiKeyEnv: credentialRef(apiKeyEnv) },
       streamIdleTimeoutMs,
-      ...tierSettings && source.api === 'openai-responses' ? { serviceTierCatalog: {
-        maxAgeMs: tierSettings.maxAgeMs ?? 60_000,
-        timeoutMs: tierSettings.timeoutMs ?? 3_000,
-      } } : {},
       maxRequestImageBytes,
       maxRequestImages,
       imageOffloadCountQuantum,

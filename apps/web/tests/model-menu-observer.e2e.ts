@@ -161,7 +161,7 @@ describe.skipIf(webSnapshotMode() === 'record').each([
       const open = async (): Promise<void> => {
         if (entry === 'button') {
           await page.getByRole('button', { name: /^选择模型/ }).click()
-          await page.locator('[data-model-pane="model"]').click()
+          await page.getByRole('menuitem', { name: /^模型/ }).click()
         } else {
           await page.getByRole('button', { name: '添加文件或调用指令', exact: true }).click()
           await page.getByRole('option', { name: /^模型/ }).click()
@@ -295,7 +295,7 @@ describe.skipIf(webSnapshotMode() === 'record').each([
     try {
       await page.setViewportSize({ width: 402, height: 874 })
       await page.getByRole('button', { name: /^选择模型/ }).click()
-      await page.locator('[data-model-pane="model"]').click()
+      await page.getByRole('menuitem', { name: /^模型/ }).click()
       const panel = page.getByRole('group', { name: '模型与推理等级', exact: true })
       for (const height of [874, 500]) {
         await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
@@ -354,7 +354,7 @@ describe.skipIf(webSnapshotMode() === 'record').each([
       await page.setViewportSize({ width: 1440, height: 1000 })
       const trigger = page.getByRole('button', { name: /^选择模型/ })
       await trigger.click()
-      const menu = page.getByRole('dialog', { name: '模型与推理等级', exact: true })
+      const menu = page.getByRole('menu', { name: '模型与推理等级', exact: true })
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.5 })
       await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBe(1.5)
       await frames(page)
@@ -398,57 +398,67 @@ describe.skipIf(webSnapshotMode() === 'record').each([
     }
   })
 
-  it.runIf(engine === chromium)('keeps the effort slider selectable by touch on zoomed short viewports', async () => {
+  it.runIf(engine === chromium)('keeps reasoning efforts selectable after zooming with and without list overflow', async () => {
     const cdp = await page.context().newCDPSession(page)
     try {
-      await page.setViewportSize({ width: 402, height: 500 })
-      await page.getByRole('button', { name: /^选择模型/ }).click()
-      const menu = page.getByRole('dialog', { name: '模型与推理等级', exact: true })
-      const slider = menu.getByRole('slider')
-      expect(await slider.getAttribute('max')).toBe('7')
-      for (const [height, side, effort] of [[500, 'end', 'max'], [350, 'start', undefined]] as const) {
+      for (const { height, scrolls } of [{ height: 500, scrolls: false }, { height: 350, scrolls: true }]) {
         await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
         await page.setViewportSize({ width: 402, height })
+        await page.getByRole('button', { name: /^选择模型/ }).click()
+        await page.getByRole('menuitem', { name: /^推理等级/ }).click()
+        const menu = page.getByRole('menu', { name: '模型与推理等级', exact: true })
+        await menu.getByRole('menuitemradio').first().click()
+        await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection().reasoningEffort).toBeUndefined()
+        await page.getByRole('button', { name: /^选择模型/ }).click()
+        await page.getByRole('menuitem', { name: /^推理等级/ }).click()
+        const last = menu.getByRole('menuitemradio').last()
+        await expect.poll(() => last.getAttribute('aria-checked')).toBe('false')
         await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2.5 })
         await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBe(2.5)
-        const target = await slider.evaluate((node, side) => {
-          const rect = node.getBoundingClientRect()
-          const xInLayout = side === 'end' ? rect.right - 2 : rect.left + 2
+        expect(await menu.getByRole('menuitemradio').count()).toBeGreaterThanOrEqual(7)
+        await expect.poll(() => last.evaluate((row) => {
+          const scroller = row.parentElement!
+          scroller.scrollTop = scroller.scrollHeight
+          return { overflow: getComputedStyle(scroller).overflowY,
+            overflows: scroller.scrollHeight > scroller.clientHeight, moved: scroller.scrollTop > 0 }
+        })).toEqual({ overflow: 'auto', overflows: scrolls, moved: scrolls })
+        await expect.poll(() => last.evaluate((row) => {
+          const rect = row.getBoundingClientRect()
+          const viewport = row.parentElement!.getBoundingClientRect()
+          return rect.top >= viewport.top - 1 && rect.bottom <= viewport.bottom + 1
+        })).toBe(true)
+        const target = await last.evaluate((row) => {
+          const rect = row.getBoundingClientRect()
           const viewport = window.visualViewport!
           return {
-            left: Math.max(0, Math.min(window.innerWidth - viewport.width, xInLayout - viewport.width / 2)),
+            left: Math.max(0, Math.min(window.innerWidth - viewport.width, rect.left + rect.width / 2 - viewport.width / 2)),
             top: Math.max(0, Math.min(window.innerHeight - viewport.height, rect.top + rect.height / 2 - viewport.height / 2)),
             offsetLeft: viewport.offsetLeft, offsetTop: viewport.offsetTop,
           }
-        }, side)
-        // Pan the visual viewport until the desired end of the track is visible.
+        })
+        // Pan from the page margin so wheel input cannot scroll the list instead.
         await cdp.send('Input.synthesizeScrollGesture', {
           x: 1, y: 1, xDistance: target.offsetLeft - target.left, yDistance: target.offsetTop - target.top,
           gestureSourceType: 'mouse', speed: 800,
         })
-        await expect.poll(() => slider.evaluate((node, side) => {
-          const rect = node.getBoundingClientRect()
-          const xInLayout = side === 'end' ? rect.right - 2 : rect.left + 2
+        await expect.poll(() => last.evaluate((row) => {
+          const rect = row.getBoundingClientRect()
           const viewport = window.visualViewport!
-          const x = xInLayout - viewport.offsetLeft
+          const x = rect.left + rect.width / 2 - viewport.offsetLeft
           const y = rect.top + rect.height / 2 - viewport.offsetTop
           return x >= 0 && x < viewport.width && y >= 0 && y < viewport.height
-        }, side)).toBe(true)
-        // Native touch uses coordinates relative to the visual viewport.
-        const point = await slider.evaluate((node, side) => {
-          const rect = node.getBoundingClientRect()
-          const xInLayout = side === 'end' ? rect.right - 2 : rect.left + 2
+        })).toBe(true)
+        // Dispatch touch without locator auto-scrolling the last row into view.
+        const point = await last.evaluate((row) => {
+          const rect = row.getBoundingClientRect()
           const viewport = window.visualViewport!
-          return { x: xInLayout - viewport.offsetLeft,
+          return { x: rect.left + rect.width / 2 - viewport.offsetLeft,
             y: rect.top + rect.height / 2 - viewport.offsetTop }
-        }, side)
+        })
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-        await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({
-          provider: 'origin-gateway', model: 'origin-large', ...(effort && { reasoningEffort: effort }),
-        })
-        await expect.poll(() => menu.getAttribute('aria-busy')).toBe('false')
-        expect(await slider.getAttribute('aria-valuetext')).toBe(effort === 'max' ? '最高' : '默认')
+        await expect.poll(() => scaffold.ctx.agentDefaultModel.currentSelection()).toMatchObject({ reasoningEffort: 'max' })
+        await menu.waitFor({ state: 'detached' })
       }
     } finally {
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })

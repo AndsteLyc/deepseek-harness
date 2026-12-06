@@ -1,29 +1,59 @@
 /**
- * Composer model selection shares the Session directory and submission path with /model.
- * The root panel previews reasoning efforts and cycles through up to three speed choices.
- * A failed selection keeps the panel open and reports the error in the composer toast.
+ * ModelSelect: the composer's named model seat (`conversation.input.model`).
+ * Two-level selection per figma 496:26454's MenuDropdown: the root menu is
+ * the Model / Effort row pair (label + current value + a right chevron),
+ * each drilling into its own list — the provider-grouped model list over
+ * the shared directory, and the effort levels. The trigger (313:14108's
+ * ToggleButton) shows both: model name + effort in the caption tone.
+ * Model catalogs above four entries show search, which retains focus while
+ * ↑/↓ cycle the highlighted result; Enter and Tab accept it. Smaller model
+ * catalogs, root panes, and effort panes move focus between rows. Escape and Shift+Tab leave a drilled pane first and otherwise close
+ * back to the trigger. A drilled pane focuses the current effort or model
+ * search field. Provider headings paint their background only while pinned
+ * by scrolling. Clearing a query restores the full list and search focus.
+ * Selecting restores trigger focus without a ring until the trigger loses focus
+ * or the menu reopens. Mobile devices restore button focus when opening or
+ * drilling; model search takes focus only after explicit user input.
+ * Model names match a case-insensitive ordered subsequence
+ * within each provider group, ranked by
+ * prefix, alignment score, then catalog order. Returning to the root pane
+ * hands focus back to the cell that opened it. Data and submission ride the
+ * same per-session ModelDirectory as the /model popup; exact-model reasoning
+ * metadata and the selected effort come from the Host rather than a
+ * client-owned vocabulary. A rejected selection announces through the shared
+ * transient Toast anchored to the composer card; the in-menu strip with
+ * Retry remains the catalog-load surface. While the directory's pending
+ * selection is unsettled, the trigger shows a spinner in place of its
+ * chevron, and each row whose value that selection carries shows one in place
+ * of its check mark.
  */
+import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type CSSProperties, type KeyboardEvent, type FocusEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ModelReasoningEffort, ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import {
-  IconCheckOutlineRegular, IconCloseFillRegular, MenuGroup, MenuSurface, observeStickyMenuGroups,
-  IconDataOutlineRegular, IconWarningOutlineRegular, Input, isMobileDevice, rankByName, StateDot, Tag, Toast, Tooltip,
+  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular,
+  IconDataOutlineRegular, IconWarningOutlineRegular, Input, isMobileDevice, rankByName, StateDot, Tag, Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { retainedServiceTier } from './catalog.ts'
 import type { ModelDirectoryState } from './directory.ts'
 import type { ModelLabelOwner, ModelSelectInjected } from './slots.ts'
 import css from './ModelSelect.module.css'
 import { orderModelProviders } from './provider-order.ts'
-import { EffortPanel, SpeedBolt, speedIndicator } from './EffortPanel.tsx'
-import { effortShortcutKeys } from './effort-shortcut.ts'
 
-type Pane = 'root' | 'model' | 'speed'
+/** Which pane the dropdown shows: the two-row root or one drilled-in list. */
+type Pane = 'root' | 'model' | 'effort'
+
+/** One dynamic effort row; undefined means preserve the provider default. */
+interface EffortChoice {
+  key: string
+  effort: string | undefined
+  label: string
+}
 
 type ModelSeatProps = ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked'> & PropsLocale<'model'>
   & Omit<PropsRenderSlots<'conversation.input.model.label' | 'conversation.input.model.options'>, 'SessionProvider'>
@@ -73,10 +103,8 @@ function ChildModelCaption(props: ModelSeatProps & ProjectionProps & Pick<ModelD
   const effortId = selection.reasoningEffort
   const effort = model?.reasoning?.efforts.find(entry => entry.id === effortId)?.name ?? effortId
   const name = model?.name ?? selection.model
-  const speed = speedIndicator(model?.serviceTiers?.find(tier => tier.id === selection.serviceTier)?.name)
   return <span className={css.readOnly} data-provider-id={selection.provider} data-model-id={selection.model}
     title={effort === undefined ? name : `${name} · ${effort}`}>
-    {speed !== undefined && <SpeedBolt speed={speed} />}
     <span className={css.triggerLabel}>{group === undefined || model === undefined ? name : renderModelLabel(props, {
       id: group.id, name: group.id === 'deepseek-account' ? props.t('provider.account') : group.name,
     }, model, 'trigger', true)}</span>
@@ -134,8 +162,8 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     ...group, models: rankByName(group.models, showSearch ? query.trim() : ''),
   })).filter(group => group.models.length > 0), [groups, query, showSearch])
   const visibleModels = useMemo(() => filteredGroups.flatMap(group => group.models.map(model => ({
-    provider: group.id, model: model.id, ...retainedServiceTier(state.current, model),
-  }))), [filteredGroups, state.current])
+    provider: group.id, model: model.id,
+  }))), [filteredGroups])
   const currentVisibleIndex = visibleModels.findIndex(model =>
     model.provider === state.current?.provider && model.model === state.current.model)
   const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), visibleModels.length - 1)
@@ -152,29 +180,20 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
       : effectiveEffort === undefined
         ? t('effort.providerDefault')
         : reasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
-  const serviceTiers = currentChoice?.model.serviceTiers
-  const hasSpeed = serviceTiers !== undefined && serviceTiers.length > 0
-  const tierLabel = (name: string): string => {
-    switch (speedIndicator(name)) {
-      case 'fast': return t('speed.fast')
-      case 'ultrafast': return t('speed.ultrafast')
-      default: return name
-    }
-  }
-  const currentTier = state.current?.serviceTier
-  const selectedTier = serviceTiers?.find(tier => tier.id === currentTier)
-  const speedLabel = selectedTier === undefined ? currentTier ?? t('speed.default') : tierLabel(selectedTier.name)
-  const speed = speedIndicator(selectedTier?.name)
-  const speedChoices = [{ id: undefined, label: t('speed.default') }, ...(serviceTiers ?? []).map(tier => ({ id: tier.id, label: tierLabel(tier.name) }))]
-  const showSpeedMenu = speedChoices.length > 3
-  const efforts = reasoning?.efforts.length ? [
-    ...(reasoning.defaultEffort === undefined ? [{ id: undefined, name: t('effort.providerDefault') }] : []),
-    ...reasoning.efforts,
-  ] : []
+  const effortChoices = useMemo<readonly EffortChoice[]>(() => reasoning === undefined
+    ? []
+    : [
+      ...reasoning.defaultEffort === undefined
+        ? [{ key: 'provider-default', effort: undefined, label: t('effort.providerDefault') }]
+        : [],
+      ...reasoning.efforts.map((effort: ModelReasoningEffort) => ({
+        key: `effort:${effort.id}`,
+        effort: effort.id,
+        label: effort.name,
+      })),
+    ], [reasoning, t])
   const { pending } = state
   const busy = pending !== null
-  const panelEffort = pending !== null && pending.provider === currentChoice?.group.id && pending.model === currentChoice.model.id
-    ? pending.reasoningEffort ?? reasoning?.defaultEffort : effectiveEffort
 
   const reload = (): void => {
     lastActionRef.current = 'load'
@@ -202,13 +221,8 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
 
   // Pane switches unmount the focused row; restore focus inside the menu so
   // keyboard navigation remains available.
-  const paneFocus = useRef<'drill' | Exclude<Pane, 'root'> | null>(null)
+  const paneFocus = useRef<'drill' | 'model' | 'effort' | null>(null)
   const previousShowSearch = useRef(showSearch)
-  const focusEffortControl = (): void => {
-    const target = menuRef.current?.querySelector<HTMLElement>('input[type="range"]:enabled')
-      ?? menuRef.current?.querySelector<HTMLElement>('[data-model-pane="model"]')
-    target?.focus()
-  }
   useEffect(() => {
     const changedSearchMode = previousShowSearch.current !== showSearch
     previousShowSearch.current = showSearch
@@ -216,10 +230,6 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     paneFocus.current = null
     if (!open || intent === null) return
     if (intent === 'drill') {
-      if (pane === 'root') {
-        focusEffortControl()
-        return
-      }
       if (pane === 'model' && showSearch && !isMobileDevice()) {
         searchRef.current?.focus()
         return
@@ -233,7 +243,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
       ;(target ?? triggerRef.current)?.focus()
       return
     }
-    const cell = menuRef.current?.querySelector<HTMLButtonElement>(`[data-model-pane="${intent}"]`)
+    const cell = itemRefs.current[intent === 'effort' ? 1 : 0]
     ;(cell !== null && cell !== undefined && !cell.disabled ? cell : triggerRef.current)?.focus()
   }, [open, pane, showSearch])
 
@@ -254,7 +264,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     triggerRef.current?.focus()
     setQuery('')
     setHighlightedIndex(null)
-    paneFocus.current = 'drill'
+    if (currentChoice === undefined) paneFocus.current = 'drill'
     setPane(currentChoice === undefined ? 'model' : 'root')
     setOpen(true)
     reload()
@@ -289,12 +299,10 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     setPane('root')
   }
 
-  const paneControls = (): HTMLElement[] => Array.from(menuRef.current?.querySelectorAll<HTMLElement>(pane === 'root'
-    ? 'button:enabled, input:enabled'
-    : 'button[role="menuitemradio"]:enabled') ?? [])
-
   const moveFocus = (offset: number): void => {
-    const items = paneControls()
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      'button[role="menuitem"]:not([disabled]), button[role="menuitemradio"]:not([disabled]), button[role="switch"]:not([disabled])',
+    ) ?? [])
     if (items.length === 0) return
     const active = items.findIndex(item => item === document.activeElement)
     // Focus outside the rows (the trigger, which keeps it while the menu
@@ -307,7 +315,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
   }
 
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.nativeEvent.isComposing || event.defaultPrevented) return
+    if (event.nativeEvent.isComposing) return
     if (event.key === 'Escape' && open) {
       event.preventDefault()
       // Escape backs out of a drilled pane first, then closes.
@@ -316,15 +324,6 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
       return
     }
     if (!open) return
-    if (pane === 'root' && event.key === 'Tab') {
-      const controls = paneControls()
-      const active = controls.findIndex(control => control === document.activeElement)
-      const next = controls[active + (event.shiftKey ? -1 : 1)]
-      event.preventDefault()
-      if (next === undefined) close(true)
-      else next.focus()
-      return
-    }
     if (pane === 'model' && showSearch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault()
       if (!busy && visibleModels.length > 0) {
@@ -357,7 +356,9 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
       // control inside the card (a retry button) keeps the browser's traversal,
       // so the keystroke stays unconsumed there.
       const focused = document.activeElement
-      const rows = paneControls()
+      const rows = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        'button[role="menuitem"]:not([disabled]), button[role="menuitemradio"]:not([disabled]), button[role="switch"]:not([disabled])',
+      ) ?? [])
       if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
         event.preventDefault()
         focused.click()
@@ -371,7 +372,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
         return
       }
       const checked = menuRef.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]:not([disabled])')
-      ;(checked ?? rows[0])?.focus()
+      ;(checked ?? rows.find(item => !item.disabled))?.focus()
       return
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -388,10 +389,10 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     close()
   }
 
-  const settleSelection = (result: Awaited<ReturnType<ModelSelectInjected['select']>>, keepPanelOpen: boolean): void => {
+  const settleSelection = (result: Awaited<ReturnType<ModelSelectInjected['select']>>): void => {
     if (result === undefined) return
     if (result.ok) {
-      if (!keepPanelOpen && rootRef.current !== null) closeAfterSelection()
+      if (rootRef.current !== null) closeAfterSelection()
       return
     }
     const { error } = result
@@ -404,22 +405,15 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     })
   }
 
-  const submit = (request: Parameters<ModelSelectInjected['select']>[0], panelControl?: 'effort' | 'speed'): void => {
+  const submit = (selection: ModelSelection): void => {
     lastActionRef.current = 'select'
-    if (panelControl === 'effort') {
-      focusEffortControl()
-    } else if (panelControl === 'speed') {
-      menuRef.current?.querySelector<HTMLButtonElement>('[data-model-pane="speed"]')?.focus()
-    } else {
-      // Disabled model and speed rows cannot retain focus while a selection is pending.
-      setSelectionFocus(true)
-      triggerRef.current?.focus()
-    }
-    void select(request).then(result => settleSelection(result, panelControl !== undefined))
+    // Disabled option rows cannot retain focus while a selection is pending.
+    setSelectionFocus(true)
+    triggerRef.current?.focus()
+    void select(selection).then(settleSelection)
   }
 
   const choose = (selection: ModelSelection): void => {
-    if (locked || busy) return
     if (state.current?.provider === selection.provider && state.current.model === selection.model) {
       closeAfterSelection()
       return
@@ -427,26 +421,18 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     submit(selection)
   }
 
-  const chooseSetting = (field: 'serviceTier' | 'reasoningEffort', value: string | undefined): void => {
-    if (locked || props.directory.getSnapshot().pending !== null || state.current === null) return
-    if (state.current[field] === value) {
-      if (pane === 'speed') closeAfterSelection()
+  const chooseEffort = (effort: string | undefined): void => {
+    if (state.current === null) return
+    if (effectiveEffort === effort) {
+      closeAfterSelection()
       return
     }
-    const { [field]: _previous, ...otherSettings } = state.current
-    const selection = value === undefined ? otherSettings : { ...otherSettings, [field]: value }
-    if (field === 'serviceTier') submit({ ...selection, sessionOnly: true }, pane === 'root' ? 'speed' : undefined)
-    else submit(selection, 'effort')
-  }
-
-  const changeSpeed = (): void => {
-    if (showSpeedMenu) {
-      drill('speed')
-      return
+    const selection: ModelSelection = {
+      provider: state.current.provider,
+      model: state.current.model,
+      ...effort === undefined ? {} : { reasoningEffort: effort },
     }
-    const currentIndex = speedChoices.findIndex(choice => choice.id === currentTier)
-    const nextIndex = (currentIndex + 1) % speedChoices.length
-    chooseSetting('serviceTier', speedChoices[nextIndex]?.id)
+    submit(selection)
   }
 
   const waiting = currentChoice === undefined && state.status === 'loading'
@@ -454,6 +440,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
     ? t('trigger.loading')
     : currentChoice?.model.name
       ?? t('trigger.fallback')
+  const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
   const triggerAria = waiting
     ? t('trigger.loading')
     : currentChoice === undefined
@@ -479,39 +466,37 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
         if (event.target instanceof Element && event.target.closest('button') !== null) event.preventDefault()
       }}
     >
-      <Tooltip label={t('effort.choose')} shortcutKeys={effortShortcutKeys} side="top" align="end" delayMs={500} disabled={open || locked || selectionFocus} portal>
-        <button
-          ref={triggerRef}
-          type="button"
-          className={css.trigger}
-          style={anchorStyle}
-          aria-label={triggerAria}
-          data-model-trigger=""
-          aria-haspopup="dialog"
-          aria-keyshortcuts="Control+Shift+M"
-          aria-expanded={open}
-          aria-controls={open ? `${id}-menu` : undefined}
-          aria-busy={busy}
-          data-selection-focus={selectionFocus ? '' : undefined}
-          onBlur={() => { setSelectionFocus(false) }}
-          disabled={locked}
-          onClick={() => {
-            if (open) {
-              close(true)
-            } else {
-              show()
-            }
-          }}
-        >
-          {speed !== undefined && <SpeedBolt speed={speed} />}
-          <IconDataOutlineRegular className={css.triggerIcon} size={16} />
-          <span className={css.triggerLabel}>
-            {currentChoice === undefined ? modelLabel : renderModelLabel(props, currentChoice.group.provider, currentChoice.model, 'trigger', true)}
-          </span>
-          {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
-          {busy && <StateDot state="ongoing" />}
-        </button>
-      </Tooltip>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={css.trigger}
+        style={anchorStyle}
+        aria-label={triggerAria}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? `${id}-menu` : undefined}
+        title={triggerLabel}
+        aria-busy={busy}
+        data-selection-focus={selectionFocus ? '' : undefined}
+        onBlur={() => { setSelectionFocus(false) }}
+        disabled={locked}
+        onClick={() => {
+          if (open) {
+            close(true)
+          } else {
+            show()
+          }
+        }}
+      >
+        <IconDataOutlineRegular className={css.triggerIcon} size={16} />
+        <span className={css.triggerLabel}>
+          {currentChoice === undefined ? modelLabel : renderModelLabel(props, currentChoice.group.provider, currentChoice.model, 'trigger', true)}
+        </span>
+        {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
+        {busy
+          ? <StateDot state="ongoing" />
+          : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
+      </button>
 
       {/* Portaled to body (Menu primitive's portal mode) so the sidebar and
           column overflow clips cannot crop the card; synthetic events still
@@ -520,23 +505,28 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
         <MenuSurface
           ref={menuRef}
           id={`${id}-menu`}
-          className={clsx(css.menu, pane === 'root' && css.rootMenu)}
+          className={css.menu}
           style={anchorStyle}
-          role={pane === 'model' ? 'group' : pane === 'speed' ? 'menu' : 'dialog'}
-          aria-label={t(hasSpeed ? 'menu.ariaSpeed' : 'menu.aria')}
+          role={pane === 'model' ? 'group' : 'menu'}
+          aria-label={t('menu.aria')}
           aria-busy={state.status === 'loading' || busy}
         >
           {pane === 'root' && (
             <>
-              <EffortPanel key={JSON.stringify([currentChoice?.group.id, currentChoice?.model.id, efforts.map(effort => effort.id)])}
-                efforts={efforts} effort={panelEffort} effortLabel={effortLabel}
-                speed={speed} speedLabel={hasSpeed ? `${t('menu.speed')} · ${speedLabel}` : undefined}
-                disabled={locked} pending={busy} canReset={effectiveEffort !== reasoning?.defaultEffort}
-                onModel={() => { drill('model') }} onSpeed={changeSpeed} showSpeedMenu={showSpeedMenu}
-                onReset={() => { chooseSetting('reasoningEffort', reasoning?.defaultEffort) }}
-                onEffort={(value) => { chooseSetting('reasoningEffort', value) }} t={t}>
-                {currentChoice === undefined ? modelLabel : renderModelLabel(props, currentChoice.group.provider, currentChoice.model, 'menu', true)}
-              </EffortPanel>
+              <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill('model') }}>
+                <span className={css.cellLabel}>{t('menu.model')}</span>
+                <span className={css.cellValue}>
+                  {currentChoice === undefined ? modelLabel : renderModelLabel(props, currentChoice.group.provider, currentChoice.model, 'menu', true)}
+                </span>
+                <IconChevronRightOutlineRegular className={css.cellChevron} />
+              </button>
+              {reasoning !== undefined && (
+                <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill('effort') }}>
+                  <span className={css.cellLabel}>{t('menu.effort')}</span>
+                  <span className={css.cellValue}>{effortLabel}</span>
+                  <IconChevronRightOutlineRegular className={css.cellChevron} />
+                </button>
+              )}
               {renderSlot('conversation.input.model.options', {
                 locked: locked || busy,
                 dismiss: () => {
@@ -569,7 +559,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
                     type="button"
                     className={css.searchClear}
                     aria-label={t('search.clear')}
-                    disabled={busy || locked}
+                    disabled={busy}
                     onClick={() => {
                       changeQuery('')
                       searchRef.current?.focus()
@@ -627,10 +617,8 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
                             }}
                             key={model.id}
                             title={model.name}
-                            disabled={busy || locked}
-                            onClick={() => {
-                              choose({ provider: group.id, model: model.id, ...retainedServiceTier(state.current, model) })
-                            }}
+                            disabled={busy}
+                            onClick={() => { choose({ provider: group.id, model: model.id }) }}
                           >
                             <span className={css.optionCopy}>
                               <span className={css.modelName}>{renderModelLabel(props, group.provider, model, 'option', selected)}</span>
@@ -653,7 +641,7 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
             </>
           )}
 
-          {pane === 'speed' && (
+          {pane === 'effort' && (
             <>
               {state.error !== null && lastActionRef.current === 'load' && (
                 <div className={css.error}>
@@ -662,28 +650,30 @@ function EditableModelSelect(props: ModelSeatProps & { state: ModelDirectoryStat
                 </div>
               )}
               <div className={clsx(css.groups, 'scrollable')}>
-                {speedChoices.map(choice => (
-                  <button
-                    ref={itemRef()}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={currentTier === choice.id}
-                    className={clsx(css.option, currentTier === choice.id && css.selected)}
-                    key={choice.id === undefined ? 'default' : `id:${choice.id}`}
-                    disabled={busy || locked}
-                    onClick={() => { chooseSetting('serviceTier', choice.id) }}
-                  >
-                    <span className={css.optionCopy}>
-                      <span className={css.modelName}>{choice.label}</span>
-                    </span>
-                    <span className={css.check}>
-                      {pending !== null && pending.provider === state.current?.provider
-                        && pending.model === state.current.model && pending.serviceTier === choice.id
-                        ? <StateDot state="ongoing" />
-                        : currentTier === choice.id ? <IconCheckOutlineRegular /> : null}
-                    </span>
-                  </button>
-                ))}
+                {effortChoices.length === 0
+                  ? <div className={css.empty}>{t('empty.efforts')}</div>
+                  : effortChoices.map(level => (
+                    <button
+                      ref={itemRef()}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={effectiveEffort === level.effort}
+                      className={clsx(css.option, effectiveEffort === level.effort && css.selected)}
+                      key={level.key}
+                      disabled={busy}
+                      onClick={() => { chooseEffort(level.effort) }}
+                    >
+                      <span className={css.optionCopy}>
+                        <span className={css.modelName}>{level.label}</span>
+                      </span>
+                      <span className={css.check}>
+                        {pending !== null && pending.provider === state.current?.provider
+                          && pending.model === state.current.model && pending.reasoningEffort === level.effort
+                          ? <StateDot state="ongoing" />
+                          : effectiveEffort === level.effort ? <IconCheckOutlineRegular /> : null}
+                      </span>
+                    </button>
+                  ))}
               </div>
             </>
           )}

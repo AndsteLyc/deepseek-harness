@@ -309,7 +309,7 @@ export class SessionController extends TypertRemoteService {
   }
 
   /**
-   * Select a model for this Session. A sessionOnly choice skips the profile default save.
+   * Select one Session-local model after explicitly resuming the Session; save the default in the background.
    * @param request - Session identity and requested model selection.
    * @returns the normalized selection installed for the Session, without waiting for default persistence.
    */

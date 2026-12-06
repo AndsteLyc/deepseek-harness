@@ -17,8 +17,7 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent/types'
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
-import type { ModelProviderGroup, SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-controller/types'
-import { ReasoningEffortId, ServiceTierId } from '@deepseek-ai/dsh-llm/brand'
+import { ReasoningEffortId } from '@deepseek-ai/dsh-llm/brand'
 import type { CommandContribution, PopupSelectSpec, SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { ModelSelectInjected } from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
@@ -77,7 +76,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   // Whether the Host advertises available models for the current route.
   let routable = true
   let catalogFailure = false
-  let groups: readonly ModelProviderGroup[] = GROUPS
+  let groups = GROUPS
   let selectionFailure: RemoteError<'session/writer-held'> | undefined
   const sessionRemote = {
     modelCatalog: () => {
@@ -93,13 +92,12 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
         },
       })
     },
-    selectModel: (payload: SessionSelectModelRequest) => {
+    selectModel: (payload: { sessionId: SessionId; provider: string; model: string; reasoningEffort?: string }) => {
       calls.select += 1
       if (selectionFailure !== undefined) return Promise.resolve({ ok: false as const, error: selectionFailure })
       selected = {
         provider: payload.provider,
         model: payload.model,
-        ...(payload.serviceTier === undefined ? {} : { serviceTier: ServiceTierId(payload.serviceTier) }),
         ...payload.reasoningEffort === undefined
           ? {}
           : { reasoningEffort: ReasoningEffortId(payload.reasoningEffort) },
@@ -198,7 +196,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     setHostCurrent: (selection: ModelSelection) => { defaultSelection = selection },
     setProjected: (id: SessionId, value: ModelSelectionProjection) => { projections.get(id)?.set(value) },
     address: (id: SessionId) => { addressed.add(id) },
-    setGroups: (next: readonly ModelProviderGroup[]) => { groups = next },
+    setGroups: (next: typeof GROUPS) => { groups = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
     blockOf: (key: string) => blocks.get(sid(key)),
@@ -294,36 +292,6 @@ describe('ui-model-selection dual entry', () => {
     // The POPUP's next options pass reflects it without a seat-side reload.
     const options = await b.popup().options(projection('s1'), new AbortController().signal)
     expect(options.find((o: SelectOption) => o.label === 'DeepSeek-V4-Pro')).toMatchObject({ active: true })
-  })
-
-  it('submits a Session-only tier and carries it through /model only to an advertised route', async () => {
-    const b = await bench()
-    try {
-      b.setGroups([{
-        id: 'fixture', name: 'Fixture', models: [
-          { id: 'one', name: 'One', serviceTiers: [{ id: 'priority', name: 'Fast' }] },
-          { id: 'two', name: 'Two', serviceTiers: [{ id: 'priority', name: 'Fast' }] },
-          { id: 'three', name: 'Three' },
-        ],
-      }])
-      b.remote.emit('llm/adapters-updated', [])
-      b.mint('s1')
-      const seat = b.seat().inject!(sid('s1'))
-      const selectModel = vi.spyOn(b.remote.session, 'selectModel')
-      const selection = { provider: 'fixture', model: 'one', serviceTier: 'priority', reasoningEffort: 'high' }
-      const saving = seat.select({ ...selection, sessionOnly: true })
-      expect(seat.directory.getSnapshot().pending).toEqual(selection)
-      await saving
-      expect(selectModel).toHaveBeenLastCalledWith({ ...selection, sessionOnly: true, sessionId: sid('s1') })
-      const input = projection('s1')
-      const options = await b.popup().options(input, new AbortController().signal)
-      await b.popup().onSelect(options.find(option => option.label === 'Two')!, input)
-      expect(seat.directory.getSnapshot().current).toEqual({ provider: 'fixture', model: 'two', serviceTier: 'priority' })
-      await b.popup().onSelect(options.find(option => option.label === 'Three')!, input)
-      expect(seat.directory.getSnapshot().current).toEqual({ provider: 'fixture', model: 'three' })
-    } finally {
-      await b.ctx.fiber.dispose()
-    }
   })
 
   it('a popup selection lands on the seat store — the reverse direction of the same state', async () => {

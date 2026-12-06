@@ -68,7 +68,6 @@ export const LLM_FAILURE_CODES = {
   UNSUPPORTED_CONTENT: {},
   UNSUPPORTED_OPTION: {},
   UNSUPPORTED_REASONING_EFFORT: {},
-  UNSUPPORTED_SERVICE_TIER: {},
 } as const satisfies Readonly<Record<string, { readonly retryChoice?: true }>>
 
 /** A failure code from {@link LLM_FAILURE_CODES}, or an unclassified provider HTTP status. */
