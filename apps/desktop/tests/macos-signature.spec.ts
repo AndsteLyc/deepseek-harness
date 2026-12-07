@@ -172,6 +172,17 @@ describe('desktop macOS release signature', () => {
     expect(config.artifactBuildCompleted({ file: '/tmp/local-unsigned.dmg' })).toBeUndefined()
   })
 
+  it('skips keychain-backed signing on an isolated local runner', async () => {
+    const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_APP_ID: RELEASE_ENVIRONMENT.DSH_DESKTOP_APP_ID,
+      DSH_DESKTOP_UNSIGNED: '1',
+      DSH_DESKTOP_UNSIGNED_NO_SIGNING: '1',
+    }, 'darwin', 'x64')
+    expect(config.mac).toMatchObject({ identity: null, forceCodeSigning: false, hardenedRuntime: false, notarize: false })
+    expect(config.dmg).toMatchObject({ sign: false })
+  })
+
   it('omits mandatory-update policy from local macOS builds even when release settings are supplied', async () => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
     const config = createElectronBuilderConfig({ ...RELEASE_ENVIRONMENT, DSH_DESKTOP_UNSIGNED: '1' }, 'darwin', 'arm64')
