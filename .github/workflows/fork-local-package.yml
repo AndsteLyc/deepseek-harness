@@ -45,8 +45,19 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Stage official Intel Computer Use helper
+        id: cua
+        run: node .github/scripts/stage-cua-x64.mjs
+
       - name: Build unsigned macOS x64 package
         run: pnpm run package:desktop:mac:x64:unsigned
+
+      - name: Verify Computer Use in the finished DMG
+        env:
+          FORK_CUA_BUNDLE: ${{ steps.cua.outputs.bundle }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          bash .github/scripts/verify-cua-dmg.sh "apps/desktop/.desktop-build/targets/mac-x64/unsigned-artifacts/deepseek-harness-${version}-mac-x64-unsigned.dmg"
 
       - name: Publish DMG to Lenovo
         run: node .github/scripts/publish-fork-update.mjs
