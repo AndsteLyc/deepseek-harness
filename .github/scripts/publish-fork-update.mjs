@@ -53,8 +53,9 @@ function run(command, args) {
 
 const version = await packageVersion()
 const files = await readdir(artifactDir)
-const dmgs = files.filter(name => name.endsWith('.dmg'))
-if (dmgs.length !== 1) throw new Error(`expected exactly one DMG in ${artifactDir}, found ${dmgs.length}`)
+const expectedDmg = `deepseek-harness-${version}-mac-x64-unsigned.dmg`
+const dmgs = files.filter(name => name === expectedDmg)
+if (dmgs.length !== 1) throw new Error(`expected ${expectedDmg} in ${artifactDir}, found ${dmgs.length}`)
 const source = join(artifactDir, dmgs[0])
 const digest = await sha512(source)
 const size = (await stat(source)).size
