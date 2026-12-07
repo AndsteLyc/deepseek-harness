@@ -20,6 +20,7 @@ jobs:
     env:
       DSH_TELEMETRY_DISABLED: '1'
       DSH_DESKTOP_UNSIGNED_NO_SIGNING: '1'
+      DSH_DESKTOP_NPM_REGISTRY: https://registry.npmmirror.com
       DSH_FORK_PUBLISH_HOST: root@192.168.1.89
       DSH_FORK_FEED_URL: http://192.168.1.89:18080
     steps:
