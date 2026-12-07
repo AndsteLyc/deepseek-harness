@@ -1,0 +1,51 @@
+name: Fork · Local macOS package
+
+on:
+  push:
+    branches: [custom-minimal]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-local-package
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package unsigned x64 DMG on Mac Mini
+    runs-on: [self-hosted, macOS, X64, dsh-mac-package-local]
+    timeout-minutes: 240
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      DSH_FORK_PUBLISH_HOST: root@192.168.1.89
+      DSH_FORK_FEED_URL: http://192.168.1.89:18080
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - name: Use persistent pnpm store
+        run: pnpm config set store-dir "$HOME/Library/Caches/dsh-pnpm-store" --global
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build unsigned macOS x64 package
+        run: pnpm run package:desktop:mac:x64:unsigned
+
+      - name: Publish DMG to Lenovo
+        run: node .github/scripts/publish-fork-update.mjs
